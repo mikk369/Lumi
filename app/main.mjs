@@ -1,4 +1,12 @@
-import { merge, valid, extra, units, restore } from "./family.mjs";
+import {
+  resolveEdit,
+  EditConflict,
+  merge,
+  valid,
+  extra,
+  units,
+  restore,
+} from "./family.mjs";
 import { local, totals, overlaps, report } from "./model.mjs";
 const $ = (s) => document.querySelector(s);
 const main = $("main"),
@@ -102,13 +110,16 @@ async function sync() {
     try {
       merged = merge(data.base || { rows: [] }, snapshot(data), remote.data);
     } catch (e) {
-      const first = !conflict;
-      conflict = remote;
+      if (!(e instanceof EditConflict)) throw e;
+      const first = conflict?.rev !== remote.rev || conflict?.local !== data;
+      conflict = { ...remote, issue: e, local: data };
       if (first && page === "Profile") render();
       status(e.message + " · Review in Profile");
       return;
     }
+    const reviewed = !!conflict;
     conflict = null;
+    if (reviewed && page === "Profile") render();
     const changed = JSON.stringify(merged) !== JSON.stringify(remote.data);
     const rev = changed
       ? (await api("save", { rev: remote.rev, data: merged })).rev
@@ -180,19 +191,65 @@ function connectControls() {
       }
     };
   }
-  if ($("#resolve"))
-    $("#resolve").onclick = () => {
-      if (!conflict) return;
-      if (
-        confirm(
-          "Replace ALL local entries with the server copy? Save a backup first.",
+  if (conflict) {
+    const shown = conflict;
+    for (const choice of ["mine", "theirs"]) {
+      $("#" + choice).onclick = () => {
+        if (
+          (shown !== conflict &&
+            (shown.rev !== conflict?.rev || shown.local !== conflict?.local)) ||
+          shown.local !== data
         )
-      ) {
-        const { data: base } = conflict;
+          return alert("The log changed. Reopen Profile to review.");
+        if (!confirm("Use this version for the displayed conflict?")) return;
+        const fixed = resolveEdit(
+          data.base || { rows: [] },
+          snapshot(data),
+          shown.data,
+          shown.issue,
+          choice,
+        );
         conflict = null;
-        save({ ...data, ...base, base });
-      }
-    };
+        save({ ...data, ...fixed, rev: undefined });
+      };
+    }
+  }
+}
+function review() {
+  if (!conflict) return "";
+  const { issue } = conflict;
+  function show(value) {
+    if (issue.ids[0] === "baby") return "Name · " + (esc(value) || "Empty");
+    if (!value || (Array.isArray(value) && !value.length))
+      return "Deleted or absent";
+    return [value]
+      .flat()
+      .map(
+        (r) =>
+          "<p>" +
+          local(r.start).replace("T", " ") +
+          " · " +
+          r.kind +
+          " · " +
+          details(r) +
+          (r.end ? " to " + local(r.end).replace("T", " ") : "") +
+          "<br>" +
+          esc(r.by) +
+          " " +
+          esc(r.note) +
+          "</p>",
+      )
+      .join("");
+  }
+  return (
+    '<section class="review"><h2>' +
+    esc(issue.message) +
+    "</h2><p>Choose one version. Other entries stay in the log.</p><h3>This device</h3>" +
+    show(issue.mine) +
+    '<button id="mine">Keep this device’s version</button><h3>Family log</h3>' +
+    show(issue.theirs) +
+    '<button id="theirs">Keep family version</button></section>'
+  );
 }
 
 let data = JSON.parse(localStorage.getItem(key) || '{"rows":[]}');
@@ -551,11 +608,7 @@ function render() {
       esc(data.baby) +
       '"></label><button class="primary" id="update">Save name</button><h2>Family</h2>' +
       familyControls() +
-      (conflict
-        ? "<h2>Conflicting edits</h2><p>Review server entries below. Download your local backup before replacing entries.</p><details><summary>Server log</summary><pre>" +
-          esc(JSON.stringify(conflict.data, null, 2)) +
-          '</pre></details><button id="resolve">Use server copy</button>'
-        : "") +
+      review() +
       '<h2>Keep exports private</h2><button id="export">Download CSV</button>';
     main.innerHTML +=
       '<h2>Feeding reminder</h2><p>Shows on Today while Lumi is open. Enter minutes after the last feed started, or 0 to turn off.</p><input aria-label="Reminder minutes" type="number" id="minutes" min="0" max="1440" value="' +

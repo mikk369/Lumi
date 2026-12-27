@@ -1,4 +1,4 @@
-﻿# Lumi
+# Lumi
 
 Lumi is a baby care log for one household. Use Today to record care, History to edit it, Growth to check measurements and Stats to print a seven or thirty day report. Profile contains sharing, reminders, CSV export and backup recovery.
 
@@ -28,7 +28,7 @@ For a local-only preview without keys, run `python -m http.server 4182 --bind 12
 
 Leave End blank for a live sleep or nursing timer. Switch side ends one nursing segment and starts another. More activities includes solids, pumping and health notes. Medication entries are a journal only. Reminders are visible while Today is open and do not deliver background notifications.
 
-Changes remain in browser storage when offline. Use one tab per device. On conflicting edits download a backup, inspect the server log under Profile, then correct local entries or accept the server copy. The latter discards all unsynced local entries. Download private JSON backups regularly. Restore into an empty disconnected log. CSV is for analysis and timestamps are UTC.
+Changes remain in browser storage when offline. Use one tab per device. On conflicting edits compare both versions under Profile and choose one for the displayed records. Unrelated changes still sync. Review any remaining conflicts in turn. Download private JSON backups regularly. Restore into an empty disconnected log. CSV is for analysis and timestamps are UTC.
 
 ## Development
 

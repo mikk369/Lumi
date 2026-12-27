@@ -49,3 +49,8 @@
 - Test offline logging, reconnect, timer handoff and revoked access through the live local API.
 - Skip unchanged history downloads and refresh when returning to the foreground.
 - Export the latest records even when Profile stays open across sync cycles.
+
+## Milestone 9 — Caregiver conflict review
+
+- Compare both versions of a changed entry, name or overlapping timer in Profile.
+- Resolve just the displayed conflict and keep independent changes from both devices.

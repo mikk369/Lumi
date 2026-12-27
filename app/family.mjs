@@ -1,24 +1,62 @@
 import { overlaps } from "./model.mjs";
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+export class EditConflict extends Error {
+  constructor(message, ids, mine, theirs) {
+    super(message);
+    this.ids = ids;
+    this.mine = mine;
+    this.theirs = theirs;
+  }
+}
+// Resolve only the IDs shown in the review. The next merge still checks every other edit.
+export function resolveEdit(base, mine, theirs, issue, choice) {
+  const ids = new Set(issue.ids);
+  const replace = (target, source) =>
+    ids.has("baby")
+      ? { ...target, baby: source.baby }
+      : {
+          ...target,
+          rows: [
+            ...target.rows.filter((r) => !ids.has(r.id)),
+            ...source.rows.filter((r) => ids.has(r.id)),
+          ].sort((a, b) => b.start - a.start),
+        };
+  const next = replace(mine, choice === "mine" ? mine : theirs);
+  return { ...next, base: replace(base, theirs) };
+}
 export function merge(base, mine, theirs) {
-  const choose = (a, b, c) => {
+  const choose = (id, a, b, c) => {
     if (same(a, b)) return c;
     if (same(a, c) || same(b, c)) return b;
-    throw Error("Both caregivers changed the same entry");
+    throw new EditConflict(
+      "Both caregivers changed the same entry",
+      [id],
+      b,
+      c,
+    );
   };
   const maps = [base, mine, theirs].map(
     (d) => new Map(d.rows.map((r) => [r.id, r])),
   );
   const rows = [...new Set(maps.flatMap((m) => [...m.keys()]))]
-    .map((id) => choose(...maps.map((m) => m.get(id))))
+    .map((id) => choose(id, ...maps.map((m) => m.get(id))))
     .filter(Boolean)
     .sort((a, b) => b.start - a.start);
   for (const kind of ["Sleep", "Nurse"]) {
     const group = rows.filter((r) => r.kind === kind);
-    if (group.some((r, i) => i && overlaps([group[i - 1]], r)))
-      throw Error("Overlapping timers");
+    const i = group.findIndex((r, i) => i && overlaps([group[i - 1]], r));
+    if (i > 0) {
+      const ids = [group[i - 1].id, group[i].id];
+      const pick = (d) => d.rows.filter((r) => ids.includes(r.id));
+      throw new EditConflict(
+        "Overlapping " + kind.toLowerCase() + " timers",
+        ids,
+        pick(mine),
+        pick(theirs),
+      );
+    }
   }
-  return { baby: choose(base.baby, mine.baby, theirs.baby), rows };
+  return { baby: choose("baby", base.baby, mine.baby, theirs.baby), rows };
 }
 export const units = {
   Bottle: "ml",
