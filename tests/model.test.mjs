@@ -24,3 +24,20 @@ test("overlapping timers blocked while adjacent sessions allowed", () => {
   assert.ok(!overlaps([{ ...r, end: t + 1 }], { ...r, id: "2", start: t + 1 }));
 });
 test("use local wall time", () => assert.equal(local(t), "2026-02-01T00:00"));
+
+import { report } from "../app/model.mjs";
+test("reports separate dates and split an overnight sleep", () => {
+  const midnight = +new Date(2026, 1, 1);
+  const [today, yesterday] = report(
+    [
+      { kind: "Bottle", amount: 110, start: midnight - 1 },
+      { kind: "Sleep", start: midnight - 3600000, end: midnight + 1200000 },
+    ],
+    midnight + 3600000,
+    7,
+  );
+  assert.equal(today.sleep, 1200000);
+  assert.equal(yesterday.sleep, 3600000);
+  assert.equal(today.milk, 0);
+  assert.equal(yesterday.milk, 110);
+});

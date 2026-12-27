@@ -18,3 +18,9 @@
 - Switch nursing sides and show sleep and diaper recency.
 - Record pumping, solids, temperature, medication notes and milestones.
 - Include height and head circumference in growth history and export units.
+
+## Milestone 4 — Care reports and reminders
+
+- Inspect seven or thirty days of recorded care with local midnight splits.
+- Print an appointment summary with growth and health records.
+- Set an optional foreground reminder based on the last feeding time.

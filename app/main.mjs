@@ -1,5 +1,5 @@
 import { merge, valid, extra, units } from "./family.mjs";
-import { local, totals, overlaps } from "./model.mjs";
+import { local, totals, overlaps, report } from "./model.mjs";
 const $ = (s) => document.querySelector(s);
 const main = $("main"),
   dialog = $("dialog"),
@@ -169,7 +169,90 @@ function connectControls() {
 let data = JSON.parse(localStorage.getItem(key) || '{"rows":[]}');
 let page = "Today",
   filter = "All";
-const pages = ["Today", "History", "Growth", "Profile"];
+let period = 7;
+const pages = ["Today", "History", "Growth", "Stats", "Profile"];
+function reminder(feed, now) {
+  if (!feed || !data.minutes) return "";
+  const due = feed.start + data.minutes * 60000;
+  return (
+    '<p class="remind">' +
+    (now >= due
+      ? "Feeding reminder · due " + span(now - due) + " ago"
+      : "Feeding reminder · " + clock(due) + " · in " + span(due - now)) +
+    "</p>"
+  );
+}
+function stats(rows, now) {
+  const series = report(rows, now, period);
+  const total = (k) => series.reduce((a, r) => a + r[k], 0);
+  const since = series.at(-1).day;
+  const measurements = rows.filter(
+    (r) =>
+      ["Height", "Weight", "Head"].includes(r.kind) &&
+      local(r.start).slice(0, 10) >= since,
+  );
+  main.innerHTML =
+    "<h1>Care report</h1><p>" +
+    esc(data.baby) +
+    " · " +
+    since +
+    " to " +
+    series[0].day +
+    "</p>" +
+    '<article class="controls">' +
+    [7, 30]
+      .map(
+        (n) =>
+          '<button data-days="' +
+          n +
+          '" aria-pressed="' +
+          (period === n) +
+          '">' +
+          n +
+          " days</button>",
+      )
+      .join("") +
+    '<button id="print">Print / PDF</button></article>' +
+    "<h2>Recorded totals</h2><aside>" +
+    total("milk") +
+    " ml bottle · " +
+    span(total("nursing")) +
+    " nursing<br>" +
+    span(total("sleep")) +
+    " asleep · " +
+    total("diapers") +
+    " diapers</aside>" +
+    "<table><thead><tr><th>Day</th><th>Bottle<br>ml</th><th>Nurse<br>min</th><th>Sleep<br>h:mm</th><th>Diapers</th></tr></thead><tbody>" +
+    series
+      .map(
+        (r) =>
+          "<tr><td>" +
+          r.day.slice(5) +
+          "</td><td>" +
+          r.milk +
+          "</td><td>" +
+          Math.floor(r.nursing / 60000) +
+          "</td><td>" +
+          Math.floor(r.sleep / 3600000) +
+          ":" +
+          String(Math.floor(r.sleep / 60000) % 60).padStart(2, "0") +
+          "</td><td>" +
+          r.diapers +
+          "</td></tr>",
+      )
+      .join("") +
+    "</tbody></table><small>Zero includes days with no records. Today is partial.</small><h2>Growth</h2>" +
+    grouped(measurements) +
+    "<h2>Health notes</h2>" +
+    grouped(
+      rows.filter(
+        (r) =>
+          ["Medicine", "Temperature"].includes(r.kind) &&
+          local(r.start).slice(0, 10) >= since,
+      ),
+    );
+  $("#print").onclick = () => window.print();
+}
 function save(next) {
   try {
     localStorage.setItem(key, JSON.stringify(next));
@@ -270,6 +353,7 @@ function render() {
         : "Log a bottle or nursing session") +
       (feed?.by ? " · " + esc(feed.by) : "") +
       "</section>" +
+      reminder(feed, now) +
       '<div class="last">' +
       ["Sleep", "Diaper"]
         .map((k) => {
@@ -297,7 +381,7 @@ function render() {
             '">Stop ' +
             r.kind +
             " · " +
-            (r.type || "") +
+            esc(r.type) +
             " " +
             span(now - r.start) +
             "</button>" +
@@ -339,6 +423,8 @@ function render() {
       "</aside>" +
       "<h2>Recent activity</h2>" +
       list(rows.slice(0, 5), "Your first entry will appear here.");
+  } else if (page === "Stats") {
+    stats(rows, now);
   } else if (page === "History") {
     main.innerHTML =
       title +
@@ -407,6 +493,17 @@ function render() {
       familyControls() +
       (conflict ? '<button id="resolve">Use server copy</button>' : "") +
       '<h2>Keep exports private</h2><button id="export">Download CSV</button>';
+    main.innerHTML +=
+      '<h2>Feeding reminder</h2><p>Shows on Today while Lumi is open. Enter minutes after the last feed started, or 0 to turn off.</p><input aria-label="Reminder minutes" type="number" id="minutes" min="0" max="1440" value="' +
+      (data.minutes || 0) +
+      '"><button id="setTime">Save reminder</button>';
+    $("#setTime").onclick = () => {
+      const minutes = Number($("#minutes").value);
+      if (Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440) {
+        save({ ...data, minutes });
+        status(minutes ? "Reminder saved" : "Reminder off");
+      } else alert("Choose 0 to 1440 whole minutes.");
+    };
     connectControls();
     $("#update").onclick = () => {
       save({ ...data, baby: $("#baby").value.trim() });
@@ -560,6 +657,10 @@ document.addEventListener("click", (e) => {
   const button = e.target.closest("button");
   if (!button) return;
   const d = button.dataset;
+  if (d.days) {
+    period = Number(d.days);
+    render();
+  }
   if (d.page) {
     page = d.page;
     render();
