@@ -45,7 +45,3 @@ npm run check:browser
 ```
 
 This runs a local test service using memory-only storage. Browser sessions are isolated and use synthetic entries. Check the screenshots under browser-results/ at 320 and 390 CSS pixels. The script tests logging, reminder persistence, search, reports, layout width and Chromium offline reload. Run the iPhone checks in DEPLOYMENT.md separately.
-
-## Publishing a bundled release
-
-When a verified Lumi.bundle accompanies a working directory on master, check `git remote -v` and run `node publish.mjs` as the repository owner. The helper verifies the bundle, checks that the current branch can fast-forward and compares the release files with the working directory. It pushes the exact commits to origin/master without force. After a successful push, it advances the local branch and index while preserving working files. It stops on staged changes, divergent history or mismatched release files. Normal development clones can use `git push origin master` directly.

@@ -100,3 +100,7 @@
 - Add a one-command Git bundle publisher for an existing master checkout.
 - Verify the working files and fast-forward history before a non-forced push.
 - Preserve the working tree when advancing the branch after a successful push.
+
+## Milestone 18 — Remove the publishing helper
+
+- Remove the publishing script and its README instructions.
