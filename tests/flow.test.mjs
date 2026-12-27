@@ -1,4 +1,4 @@
-﻿import test from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import { local } from "../app/model.mjs";
 test("log bottle, edit, stop sleep and review growth using simulated controls", async (t) => {
@@ -65,4 +65,18 @@ test("log bottle, edit, stop sleep and review growth using simulated controls", 
   const [right, left] = JSON.parse(storage).rows;
   assert.equal(right.type, "Right");
   assert.equal(right.start, left.end);
+
+  const count = JSON.parse(storage).rows.length;
+  tap({ quick: "Wet" });
+  assert.equal(JSON.parse(storage).rows[0].type, "Wet");
+  tap({ undo: "yes" });
+  assert.equal(JSON.parse(storage).rows.length, count);
+  tap({ quick: "Bottle" });
+  assert.equal(JSON.parse(storage).rows[0].amount, 95);
+  tap({ page: "Stats" });
+  assert.match(node("main").innerHTML, /Care report/);
+  tap({ days: "30" });
+  assert.equal((node("main").innerHTML.match(/<tr>/g) || []).length, 31);
+  tap({ page: "Profile" });
+  assert.match(node("main").innerHTML, /Download backup/);
 });

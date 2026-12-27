@@ -83,7 +83,7 @@ function status(message) {
   $("#status").textContent = message;
 }
 async function sync() {
-  if (!data.role || busy || dialog.open) return;
+  if (!data.role || busy || dialog.open || document.hidden) return;
   busy = true;
   const before = data;
   try {
@@ -104,7 +104,16 @@ async function sync() {
     const rev = changed
       ? (await api("save", { rev: remote.rev, data: merged })).rev
       : remote.rev;
-    if (data !== before || dialog.open) return;
+    if (data !== before || dialog.open) {
+      // A local edit may have landed while the upload was in flight.
+      // Advance the comparison baseline without discarding that edit.
+      if (changed && data.role === before.role) {
+        const next = { ...data, base: snapshot(before), rev };
+        localStorage.setItem(key, JSON.stringify(next));
+        data = next;
+      }
+      return;
+    }
     const redraw = JSON.stringify(snapshot(data)) !== JSON.stringify(merged);
     const next = { ...data, ...merged, base: merged, rev, synced: Date.now() };
     localStorage.setItem(key, JSON.stringify(next));
@@ -173,6 +182,36 @@ function connectControls() {
 let data = JSON.parse(localStorage.getItem(key) || '{"rows":[]}');
 let page = "Today",
   filter = "All";
+let undo = null;
+function shortcuts(rows) {
+  const last = rows.find((r) => r.kind === "Bottle");
+  const recent =
+    undo &&
+    rows.find(
+      (r) => r.id === undo.id && JSON.stringify(r) === JSON.stringify(undo),
+    );
+  return (
+    '<div class="shortcuts">' +
+    choices.Diaper.map(
+      (t) => '<button data-quick="' + t + '">' + t + "</button>",
+    ).join("") +
+    "</div>" +
+    (last
+      ? '<button class="repeat" data-quick="Bottle">Repeat ' +
+        esc(last.type) +
+        " · " +
+        last.amount +
+        " ml</button>"
+      : "") +
+    (recent
+      ? '<button class="repeat" data-undo="yes">Undo ' +
+        esc(recent.type) +
+        " · " +
+        clock(recent.start) +
+        "</button>"
+      : "")
+  );
+}
 let period = 7;
 const pages = ["Today", "History", "Growth", "Stats", "Profile"];
 function reminder(feed, now) {
@@ -401,6 +440,7 @@ function render() {
         .map((k) => '<button data-add="' + k + '">' + icon(k) + k + "</button>")
         .join("") +
       "</article>" +
+      shortcuts(rows) +
       '<details><summary>More activities</summary><div class="more">' +
       extra
         .map(
@@ -700,6 +740,27 @@ document.addEventListener("click", (e) => {
     render();
     window.scrollTo(0, 0);
   }
+  if (d.quick) {
+    const last = data.rows.find((r) => r.kind === "Bottle");
+    const isBottle = d.quick === "Bottle";
+    undo = {
+      kind: isBottle ? "Bottle" : "Diaper",
+      id: crypto.randomUUID(),
+      start: Date.now(),
+      type: isBottle ? last.type : d.quick,
+      note: "",
+      by: data.role,
+    };
+    if (isBottle) undo.amount = last.amount;
+    save({ ...data, rows: [undo, ...data.rows] });
+  }
+  if (d.undo && undo) {
+    const rows = data.rows.filter(
+      (r) => r.id !== undo.id || JSON.stringify(r) !== JSON.stringify(undo),
+    );
+    undo = null;
+    save({ ...data, rows });
+  }
   if (d.add) edit(d.add);
   if (d.edit) {
     const r = data.rows.find((x) => x.id === d.edit);
@@ -743,7 +804,13 @@ window.onstorage = (e) => {
     location.reload();
 };
 setInterval(() => {
-  if (page === "Today" && !dialog.open) render();
+  if (
+    page === "Today" &&
+    !dialog.open &&
+    !$("main details[open]") &&
+    !main.contains?.(document.activeElement)
+  )
+    render();
 }, 15000);
 render();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");

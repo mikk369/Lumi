@@ -344,3 +344,23 @@ pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.shortcuts {
+  display: flex;
+  gap: 6px;
+  margin-top: 16px;
+}
+.shortcuts button {
+  flex: 1;
+  background: var(--card);
+  font-weight: 600;
+}
+.shortcuts:before {
+  content: "Diaper";
+  align-self: center;
+  font-size: 14px;
+  color: var(--muted);
+}
+.repeat {
+  width: 100%;
+  margin-top: 7px;
+}

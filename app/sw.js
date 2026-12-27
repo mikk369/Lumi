@@ -1,4 +1,4 @@
-const key = "lumi-shell-5";
+const key = "lumi-shell-7";
 self.oninstall = (e) =>
   e.waitUntil(
     caches

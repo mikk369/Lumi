@@ -36,3 +36,10 @@
 - Add private hosting, backup and iPhone acceptance instructions.
 - Exercise the HTTP server with a temporary SQLite file, restart it and verify sign-out.
 - Check every offline shell asset, module type and cross-origin rejection.
+
+## Milestone 7 — One-tap care logging
+
+- Log wet, dirty and mixed diapers directly from Today.
+- Repeat the last bottle amount and milk type with one tap.
+- Undo a shortcut entry while preserving any subsequent edits.
+- Keep newer local changes when an earlier upload completes.
