@@ -1,12 +1,13 @@
 {
   "name": "lumi-care",
   "private": true,
-  "type": "module",
+  "type": "commonjs",
   "engines": {
     "node": ">=22.14"
   },
   "scripts": {
     "test": "node --test",
+    "set-password": "node --env-file-if-exists=.env account.mjs",
     "dev": "node --env-file-if-exists=.env server.mjs",
     "start": "node --env-file-if-exists=.env server.mjs",
     "pm2": "pm2 start node --name lumi --interpreter none -- --env-file-if-exists=.env server.mjs",

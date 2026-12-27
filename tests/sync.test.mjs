@@ -1,3 +1,4 @@
+import { openDatabase, setOwner } from "../account.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { familyServer } from "../server.mjs";
@@ -7,7 +8,9 @@ import { setTimeout as delay } from "node:timers/promises";
 test("offline changes merge after reconnect, then a different phone ends a timer", async (t) => {
   const code = randomBytes(32).toString("hex");
   const origin = "https://lumi.example";
-  const server = familyServer(":memory:", code, origin);
+  const db = openDatabase(":memory:");
+  await setOwner(db, "test", code);
+  const server = familyServer(db, origin);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
   const url = "http://127.0.0.1:" + server.address().port + "/";
@@ -18,12 +21,11 @@ test("offline changes merge after reconnect, then a different phone ends a timer
       headers: { origin, cookie, "content-type": "application/json" },
       body: JSON.stringify(body),
     });
-  const login = async (code) =>
-    (await call("login", { code })).headers.get("set-cookie").split(";")[0];
-  const owner = await login(code);
-  const partner = await login(
-    (await (await call("invite", {}, owner)).json()).code,
-  );
+  const login = async () =>
+    (await call("login", { username: "test", password: code })).headers
+      .get("set-cookie").split(";")[0];
+  const owner = await login();
+  const partner = await login();
   const nodes = {},
     node = (s) => (nodes[s] ??= {});
   let click,

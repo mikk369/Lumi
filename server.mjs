@@ -1,20 +1,18 @@
 import { notificationTransport, reminders } from "./push.mjs";
 import { createServer } from "node:http";
-import { DatabaseSync } from "node:sqlite";
+import { execFileSync } from "node:child_process";
+import { isIPv4 } from "node:net";
+import { openDatabase, ownerLogin } from "./account.mjs";
 import { randomBytes, createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { extname } from "node:path";
 import { valid, merge } from "./app/family.mjs";
 const token = () => randomBytes(32).toString("hex");
 const hash = (s) => createHash("sha256").update(s).digest("hex");
-export function familyServer(file, owner, origin, transport = null) {
-  if (!/^[a-f0-9]{64}$/.test(owner))
-    throw Error("Set LUMI_KEY to 32 random bytes in hex");
-  const db = new DatabaseSync(file);
+export function familyServer(db, origin, transport = null) {
+  const login = ownerLogin(db);
   db.exec(`CREATE TABLE IF NOT EXISTS family (id INTEGER PRIMARY KEY, rev INTEGER, body TEXT);
- INSERT OR IGNORE INTO family VALUES(1,0,'{"rows":[]}');
- CREATE TABLE IF NOT EXISTS access (key TEXT PRIMARY KEY, role TEXT, expires INTEGER);`);
-  db.exec("PRAGMA foreign_keys=ON");
+ INSERT OR IGNORE INTO family VALUES(1,0,'{"rows":[]}');`);
   const push = reminders(db, transport);
   const current = () => db.prepare("SELECT * FROM family WHERE id=1").get();
   const grant = (role, life) => {
@@ -26,22 +24,41 @@ export function familyServer(file, owner, origin, transport = null) {
     );
     return code;
   };
+  const lookup = db.prepare(
+    "SELECT role, expires FROM access WHERE key=? AND expires>?",
+  );
+  const activeSession = (key) => {
+    const row = lookup.get(key, Date.now());
+    if (row?.role === "Owner") return row;
+  };
+  const publicFiles = new Set([
+    "/index.html",
+    "/login.mjs",
+    "/style.css",
+    "/moon.png",
+    "/manifest.webmanifest",
+    "/sw.js",
+  ]);
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+      "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
     );
     const send = (code, obj = {}) => {
       res.writeHead(code, { "Content-Type": "application/json" });
       res.end(JSON.stringify(obj));
     };
     try {
+      const session = hash(
+        req.headers.cookie?.match(/(?:^|;\s*)lumi=([a-f0-9]{64})(?:;|$)/)?.[1] || "",
+      );
       if (req.method === "GET") {
         const path = req.url === "/" ? "/index.html" : req.url;
         if (!/^\/[a-z]+\.(html|css|mjs|png|js|webmanifest)$/.test(path))
           return send(404);
+        if (!publicFiles.has(path) && !activeSession(session)) return send(401);
         const body = readFileSync(new URL("./app" + path, import.meta.url));
         res.setHeader(
           "Content-Type",
@@ -64,16 +81,9 @@ export function familyServer(file, owner, origin, transport = null) {
       req.setEncoding("utf8");
       for await (const part of req) {
         raw += part;
-        if (raw.length > 4000000) return send(413);
+        if (raw.length > (req.url === "/login" ? 4096 : 4000000)) return send(413);
       }
       const input = JSON.parse(raw);
-      const session = hash(
-        req.headers.cookie?.match(/(?:^|; )lumi=([a-f0-9]{64})/)?.[1] || "",
-      );
-      const roleFor = (k) =>
-        db
-          .prepare("SELECT role FROM access WHERE key=? AND expires>?")
-          .get(k, Date.now())?.role;
       const remove = (k) => db.prepare("DELETE FROM access WHERE key=?").run(k);
       const cookie = (s, age) =>
         res.setHeader(
@@ -85,21 +95,17 @@ export function familyServer(file, owner, origin, transport = null) {
             (origin.startsWith("https:") ? "; Secure" : ""),
         );
       if (req.url === "/login") {
-        const k = hash(input.code);
-        const role =
-          k === hash(owner)
-            ? "Owner"
-            : roleFor(k) === "Invite"
-              ? "Partner"
-              : null;
-        if (!role) return send(401);
-        if (role === "Partner") remove(k);
+        const result = await login(input);
+        if (result === 429) res.setHeader("Retry-After", "60");
+        if (result !== 200) return send(result);
         remove(session);
-        cookie(grant(role, 2592000000), 2592000);
-        return send(200, { role });
+        cookie(grant("Owner", 2592000000), 2592000);
+        return send(200, { role: "Owner" });
       }
-      const role = roleFor(session);
-      if (!["Owner", "Partner"].includes(role)) return send(401);
+      const access = activeSession(session);
+      if (req.url === "/session") return send(200, access ?? { role: null });
+      if (!access) return send(401);
+      const { role } = access;
       if (req.url === "/reminders") return send(200, push.settings(session));
       if (req.url === "/subscribe") {
         if (!push.configure(session, input)) return send(422);
@@ -110,10 +116,8 @@ export function familyServer(file, owner, origin, transport = null) {
         cookie("", 0);
         return send(200);
       }
-      if (req.url === "/invite" && role === "Owner")
-        return send(200, { code: grant("Invite", 900000) });
-      if (req.url === "/revoke" && role === "Owner") {
-        db.exec("DELETE FROM access WHERE role!='Owner'");
+      if (req.url === "/revoke") {
+        db.prepare("DELETE FROM access WHERE key<>?").run(session);
         return send(200);
       }
       if (req.url === "/read" && Number.isInteger(input.known)) {
@@ -158,14 +162,32 @@ export function familyServer(file, owner, origin, transport = null) {
   });
   return server;
 }
+function listenHost() {
+  let host = process.env.LUMI_HOST;
+  if (!host && process.env.LUMI_ZONE === "1") {
+    try {
+      host = execFileSync("vs-loopback-ip", ["-4"], {
+        encoding: "utf8",
+        timeout: 5000,
+      }).trim();
+    } catch {
+      throw Error("Set LUMI_HOST in .env to the Loopback IP shown in My Zone.");
+    }
+  }
+  host ??= "127.0.0.1";
+  if (!isIPv4(host) || !host.startsWith("127."))
+    throw Error("LUMI_HOST must be an IPv4 loopback address (127.x.x.x).");
+  return host;
+}
+
 if (
   process.argv[1] === (await import("node:url")).fileURLToPath(import.meta.url)
 ) {
   const port = Number(process.env.PORT || 4183);
+  const host = listenHost();
   familyServer(
-    process.env.LUMI_DB || "lumi.sqlite",
-    process.env.LUMI_KEY,
-    process.env.LUMI_ORIGIN || "http://127.0.0.1:" + port,
+    openDatabase(),
+    process.env.LUMI_ORIGIN || "http://" + host + ":" + port,
     await notificationTransport(process.env),
-  ).listen(port, "127.0.0.1");
+  ).listen(port, host);
 }

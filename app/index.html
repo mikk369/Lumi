@@ -9,19 +9,28 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" href="moon.png" />
   <link rel="stylesheet" href="style.css" />
-  <body>
-    <header>
-      <img width="40" src="moon.png" alt="" />Lumi<button
-        id="theme"
-        aria-label="Toggle night mode"
-      >
-        ☾
-      </button>
-    </header>
-    <small id="status"></small>
-    <main></main>
-    <nav></nav>
-    <dialog><form></form></dialog>
-    <script type="module" src="main.mjs"></script>
+  <body class="signin">
+    <main>
+      <header><img width="44" height="44" src="moon.png" alt="" />Lumi</header>
+      <form method="post" id="login" hidden>
+        <h1>Sign in</h1>
+        <p>Open your family's private care log.</p>
+        <label for="username">Username</label>
+        <input id="username" name="username" required maxlength="64"
+          autocomplete="username" autocapitalize="none" spellcheck="false" />
+        <label for="password">Password</label>
+        <div class="secret">
+          <input id="password" name="password" type="password" required
+            maxlength="256" autocomplete="current-password" aria-describedby="message" />
+          <button type="button" id="reveal" aria-controls="password">Show</button>
+        </div>
+        <p role="alert" id="message"></p>
+        <button class="primary" type="submit">Sign in</button>
+        <small>Signing in syncs any entries on this device with your family log.</small>
+      </form>
+      <p id="checking" role="status">Checking your session...</p>
+      <noscript>Enable JavaScript to sign in.</noscript>
+    </main>
+    <script type="module" src="login.mjs"></script>
   </body>
 </html>

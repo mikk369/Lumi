@@ -80,15 +80,11 @@ async function persist(next) {
   }
 }
 const familyControls = () =>
-  data.role
-    ? "<p>Connected as " +
-      esc(data.role) +
-      "</p>" +
-      (data.role === "Owner"
-        ? '<button id="invite">Invite caregiver</button> <button id="revoke">Revoke partners</button><input id="code" readonly aria-label="Invitation code" placeholder="Invite expires in 15 minutes">'
-        : "") +
-      '<button id="logout">Sign out and clear device</button><details><summary>Renew session</summary><input type="password" id="renew" placeholder="Owner key or fresh invitation"><button id="join">Reconnect</button></details>'
-    : '<p>Local only. To share all entries, connect to a Lumi family server.</p><input type="password" id="code" placeholder="Owner key or invitation"><button id="join">Connect and share entries</button>';
+  "<p>Signed in as " +
+  esc(data.role) +
+  "</p>" +
+  '<button id="revoke">Sign out other devices</button>' +
+  '<button id="logout">Sign out and clear device</button>';
 async function api(route, body = {}) {
   const res = await fetch("./" + route, {
     method: "POST",
@@ -96,10 +92,11 @@ async function api(route, body = {}) {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(10000),
   });
+  if (res.status === 401) window.dispatchEvent(new Event("lumi-locked"));
   if (!res.ok)
     throw Error(
       res.status === 401
-        ? "Sign in again with a valid key or new invite"
+        ? "Sign in again to continue."
         : res.status === 409
           ? "Another change arrived. Retrying…"
           : "Server error " + res.status,
@@ -113,10 +110,15 @@ function status(message) {
   $("#status").textContent = message;
 }
 async function sync() {
-  if (!data.role || writing || busy || dialog.open || document.hidden) return;
+  if (!data.role || writing || busy || document.hidden) return;
   busy = true;
   const before = data;
   try {
+    if (dialog.open) {
+      const session = await api("session");
+      if (!session.role) window.dispatchEvent(new Event("lumi-locked"));
+      return;
+    }
     const clean =
       data.base && JSON.stringify(snapshot(data)) === JSON.stringify(data.base);
     const remote = await api("read", clean ? { known: data.rev } : {});
@@ -175,21 +177,12 @@ async function sync() {
   }
 }
 function connectControls() {
-  for (const route of ["join", "invite", "logout", "revoke"]) {
+  for (const route of ["logout", "revoke"]) {
     const btn = $("#" + route);
     if (!btn) continue;
     btn.onclick = async () => {
       try {
-        if (route === "join") {
-          if (!confirm("Share this device’s entries with the household?"))
-            return;
-          const { role } = await api("login", {
-            code: ($("#renew") || $("#code")).value.trim(),
-          });
-          save({ ...data, role });
-        } else if (route === "invite")
-          $("#code").value = (await api("invite")).code;
-        else if (route === "logout") {
+        if (route === "logout") {
           if (JSON.stringify(snapshot(data)) !== JSON.stringify(data.base))
             return alert("Sync pending changes first.");
           if (busy || writing)
@@ -198,18 +191,21 @@ function connectControls() {
           busy = true;
           try {
             await api("logout");
-            await persist({ rows: [] });
+            try {
+              await persist({ rows: [] });
+            } finally {
+              window.dispatchEvent(new Event("lumi-locked"));
+            }
           } catch (e) {
             busy = false;
             signingOut = false;
             throw e;
           }
-          location.reload();
         } else if (
-          confirm("Disconnect all partner sessions and invitations?")
+          confirm("Sign out all other devices?")
         ) {
           await api("revoke");
-          alert("Partner access revoked.");
+          alert("Other devices signed out.");
         }
       } catch (e) {
         alert(e.message);
@@ -280,6 +276,9 @@ function review() {
 }
 
 let data = store.initial;
+// A previous device role may have expired or changed since the last sync.
+if (document.body.dataset?.role)
+  data = { ...data, role: document.body.dataset.role };
 let page = "Today",
   filter = "All";
 let undo = null,
@@ -682,13 +681,15 @@ function render() {
       '<h2>Keep exports private</h2><button id="export">Download CSV</button>' +
       '<h2>Feeding reminder</h2><p>Shows on Today while Lumi is open. Enter minutes after the last feed started, or 0 to turn off.</p><input aria-label="Reminder minutes" type="number" id="minutes" min="0" max="1440" value="' +
       (data.minutes || 0) +
-      '"><button id="setTime">Save reminder</button>' +
-      '<h2>Backup and recovery</h2><p>Keep this file private. It contains all care records. Restore into an empty local log before connecting to a household.</p><button id="backup">Download backup</button><label>Restore JSON backup<input type="file" accept=".json" id="restore"></label>';
+      '"><button id="setTime">Save reminder</button><small id="reminderStatus" role="status"></small>' +
+      '<h2>Backup and recovery</h2><p>Keep this file private. It contains all care records. The owner can restore into an empty family log after syncing.</p><button id="backup">Download backup</button><label>Restore JSON backup<input type="file" accept=".json" id="restore"></label>';
     $("#setTime").onclick = async () => {
       const minutes = Number($("#minutes").value);
       if (Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440) {
         if (!(await save({ ...data, minutes }))) return;
-        status(minutes ? "Reminder saved" : "Reminder off");
+        const feedback = $("#reminderStatus");
+        if (feedback)
+          feedback.textContent = minutes ? "Reminder saved" : "Reminder off";
       } else alert("Choose 0 to 1440 whole minutes.");
     };
     $("#backup").onclick = () => {
@@ -707,8 +708,17 @@ function render() {
         const file = e.target.files[0];
         if (!file) return;
         const incoming = restore(await file.text());
-        if (data.role || data.rows.length)
-          return alert("Restore requires an empty, disconnected log.");
+        if (
+          data.role !== "Owner" ||
+          !data.base ||
+          data.rows.length ||
+          data.base.rows.length ||
+          data.baby ||
+          data.born ||
+          data.base.baby ||
+          data.base.born
+        )
+          return alert("Restore requires an empty, synced log and owner access.");
         if (confirm("Restore " + incoming.rows.length + " entries?"))
           save({ ...data, ...incoming });
       } catch {
@@ -718,7 +728,7 @@ function render() {
     if (data.role) {
       const panel = document.createElement("div");
       panel.className = "background";
-      $("#setTime").after(panel);
+      $("#reminderStatus").after(panel);
       showNotificationControls(panel, api, data.minutes);
     }
     connectControls();

@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 ## Milestone 1 — Offline item inspection
 
@@ -104,3 +104,17 @@
 ## Milestone 18 — Remove the publishing helper
 
 - Remove the publishing script and its README instructions.
+
+## Milestone 19 - Owner sign-in and device access
+
+- Require a username and password before opening the care log. Replace owner keys and invitations with a single owner account and no public registration.
+- Add `npm run set-password -- USERNAME` to set or change the login. Store a salted scrypt hash in SQLite and end existing sessions when the password changes.
+- Limit failed sign-ins, protect application modules and let the owner sign out other devices. Allow previously signed-in devices to reopen the log offline until their session expires.
+- Allow the owner to restore a JSON backup into an empty, synced log. Keep reminder confirmations visible during sync.
+- Cover password sign-in, session revocation, offline access and sign-out in the automated and mobile browser checks.
+
+## Milestone 20 - PM2 startup and Zone hosting
+
+- Document local startup, Windows PM2 recovery after a reboot and deployment through the Zone hosting panel.
+- Add `ecosystem.config.js` to start one Lumi process from the upload folder, load `.env` and restart after a crash.
+- Support Zone's assigned loopback IP and a `LUMI_HOST` override while keeping the local default of `127.0.0.1`.

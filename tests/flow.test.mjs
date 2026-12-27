@@ -91,6 +91,7 @@ test("log bottle, edit, stop sleep and review growth using simulated controls", 
   node("#minutes").value = "120";
   await node("#setTime").onclick();
   assert.equal(JSON.parse(storage).minutes, 120);
+  assert.equal(node("#reminderStatus").textContent, "Reminder saved");
   node("#baby").value = "Lia";
   node("#born").value = local(Date.now()).slice(0, 10);
   node("#caregiver").value = "Dad";
