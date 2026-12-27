@@ -8,3 +8,6 @@ chrome.log
 dom.txt
 fmt.tgz
 /package/
+*.sqlite*
+*.bundle
+patch.py

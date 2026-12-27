@@ -1,4 +1,4 @@
-﻿const key = "lumi-shell-1";
+const key = "lumi-shell-2";
 self.oninstall = (e) =>
   e.waitUntil(
     caches
@@ -9,6 +9,7 @@ self.oninstall = (e) =>
           "index.html",
           "main.mjs",
           "model.mjs",
+          "family.mjs",
           "style.css",
           "moon.png",
           "manifest.webmanifest",

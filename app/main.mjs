@@ -1,4 +1,5 @@
-﻿import { local, totals, overlaps } from "./model.mjs";
+import { merge, valid, extra, units } from "./family.mjs";
+import { local, totals, overlaps } from "./model.mjs";
 const $ = (s) => document.querySelector(s);
 const main = $("main"),
   dialog = $("dialog"),
@@ -50,6 +51,123 @@ const details = (r) =>
     .filter(Boolean)
     .join(" · ");
 const key = "lumi-v1";
+const familyControls = () =>
+  data.role
+    ? "<p>Connected as " +
+      esc(data.role) +
+      "</p>" +
+      (data.role === "Owner"
+        ? '<button id="invite">Invite caregiver</button> <button id="revoke">Revoke partners</button><input id="code" readonly aria-label="Invitation code" placeholder="Invite expires in 15 minutes">'
+        : "") +
+      '<button id="logout">Sign out and clear device</button>'
+    : '<p>Local only. To share all entries, connect to a Lumi family server.</p><input type="password" id="code" placeholder="Owner key or invitation"><button id="join">Connect and share entries</button>';
+async function api(route, body = {}) {
+  const res = await fetch("./" + route, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok)
+    throw Error(
+      res.status === 401
+        ? "Sign in again with a valid key or new invite"
+        : res.status === 409
+          ? "Another change arrived. Retrying…"
+          : "Server error " + res.status,
+    );
+  return res.json();
+}
+const snapshot = (d) => ({ baby: d.baby, rows: d.rows });
+let busy = false,
+  conflict = null;
+function status(message) {
+  $("#status").textContent = message;
+}
+async function sync() {
+  if (!data.role || busy || dialog.open) return;
+  busy = true;
+  const before = data;
+  try {
+    const remote = await api("read");
+    if (before !== data || dialog.open) return;
+    let merged;
+    try {
+      merged = merge(data.base || { rows: [] }, snapshot(data), remote.data);
+    } catch (e) {
+      conflict = remote;
+      status(e.message + " · Review in Profile");
+      return;
+    }
+    conflict = null;
+    const changed = JSON.stringify(merged) !== JSON.stringify(remote.data);
+    const rev = changed
+      ? (await api("save", { rev: remote.rev, data: merged })).rev
+      : remote.rev;
+    if (data !== before || dialog.open) return;
+    const redraw = JSON.stringify(snapshot(data)) !== JSON.stringify(merged);
+    const next = { ...data, ...merged, base: merged, rev, synced: Date.now() };
+    localStorage.setItem(key, JSON.stringify(next));
+    data = next;
+    if (redraw && page !== "Profile") render();
+    status("Synced · " + clock(next.synced));
+  } catch (e) {
+    status(
+      e.message +
+        " · Last sync " +
+        (data.synced ? clock(data.synced) : "pending"),
+    );
+  } finally {
+    busy = false;
+  }
+}
+function connectControls() {
+  for (const route of ["join", "invite", "logout", "revoke"]) {
+    const btn = $("#" + route);
+    if (!btn) continue;
+    btn.onclick = async () => {
+      try {
+        if (route === "join") {
+          if (!confirm("Share this device’s entries with the household?"))
+            return;
+          const { role } = await api("login", {
+            code: $("#code").value.trim(),
+          });
+          save({ ...data, role });
+        } else if (route === "invite")
+          $("#code").value = (await api("invite")).code;
+        else if (route === "logout") {
+          if (JSON.stringify(snapshot(data)) !== JSON.stringify(data.base))
+            return alert("Sync pending changes first.");
+          await api("logout");
+          localStorage.removeItem(key);
+          location.reload();
+        } else if (
+          confirm("Disconnect all partner sessions and invitations?")
+        ) {
+          await api("revoke");
+          alert("Partner access revoked.");
+        }
+      } catch (e) {
+        alert(e.message);
+      }
+    };
+  }
+  if ($("#resolve"))
+    $("#resolve").onclick = () => {
+      if (!conflict) return;
+      if (
+        confirm(
+          "Replace ALL local entries with the server copy? Save a backup first.",
+        )
+      ) {
+        const { data: base } = conflict;
+        conflict = null;
+        save({ ...data, ...base, base });
+      }
+    };
+}
+
 let data = JSON.parse(localStorage.getItem(key) || '{"rows":[]}');
 let page = "Today",
   filter = "All";
@@ -66,6 +184,10 @@ function save(next) {
   data = next;
   dialog.close();
   render();
+  if (data.role) {
+    status("Changes pending");
+    sync();
+  }
 }
 function list(rows, empty) {
   return (
@@ -80,6 +202,7 @@ function list(rows, empty) {
           r.kind +
           " · " +
           details(r) +
+          (r.by ? " · " + esc(r.by) : "") +
           "<small>" +
           esc(r.note) +
           "</small></div><time>" +
@@ -239,7 +362,11 @@ function render() {
       title +
       '<label>Baby’s name<input id="baby" maxlength="40" value="' +
       esc(data.baby) +
-      '"></label><button class="primary" id="update">Save name</button><h2>On this device</h2><p>Entries stay in this browser. They do not sync between phones. Clearing site data removes them. Keep exports private.</p><button id="export">Download CSV</button>';
+      '"></label><button class="primary" id="update">Save name</button><h2>Family</h2>' +
+      familyControls() +
+      (conflict ? '<button id="resolve">Use server copy</button>' : "") +
+      '<h2>Keep exports private</h2><button id="export">Download CSV</button>';
+    connectControls();
     $("#update").onclick = () => {
       save({ ...data, baby: $("#baby").value.trim() });
       $("#update").textContent = "Saved";
@@ -344,6 +471,7 @@ function edit(kind, old) {
       start: f.start === local(start) ? start : Date.parse(f.start),
       note: f.note.trim(),
       type: f.type,
+      by: old?.by || data.role,
     };
     if (f.end)
       r.end =
@@ -390,10 +518,20 @@ document.addEventListener("click", (e) => {
 });
 $("#theme").onclick = () => save({ ...data, dark: !data.dark });
 window.onstorage = (e) => {
-  if (e.key === key) location.reload();
+  if (
+    e.key === key &&
+    (!e.newValue ||
+      JSON.stringify(snapshot(JSON.parse(e.newValue))) !==
+        JSON.stringify(snapshot(data)))
+  )
+    location.reload();
 };
 setInterval(() => {
   if (page === "Today" && !dialog.open) render();
 }, 15000);
 render();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
+
+if (data.role) sync();
+setInterval(sync, 5000);
+window.ononline = sync;
