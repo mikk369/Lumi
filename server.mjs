@@ -1,4 +1,4 @@
-﻿import { createServer } from "node:http";
+import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -106,6 +106,10 @@ export function familyServer(file, owner, origin) {
       if (req.url === "/revoke" && role === "Owner") {
         db.exec("DELETE FROM access WHERE role!='Owner'");
         return send(200);
+      }
+      if (req.url === "/read" && Number.isInteger(input.known)) {
+        const { rev } = db.prepare("SELECT rev FROM family WHERE id=1").get();
+        if (input.known === rev) return send(200, { unchanged: true, rev });
       }
       const { rev, body } = current();
       if (req.url === "/read")

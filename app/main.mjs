@@ -87,7 +87,16 @@ async function sync() {
   busy = true;
   const before = data;
   try {
-    const remote = await api("read");
+    const clean =
+      data.base && JSON.stringify(snapshot(data)) === JSON.stringify(data.base);
+    const remote = await api("read", clean ? { known: data.rev } : {});
+    if (remote.unchanged) {
+      if (data === before) {
+        data.synced = Date.now();
+        status("Synced · " + clock(data.synced));
+      }
+      return;
+    }
     if (before !== data || dialog.open) return;
     let merged;
     try {
@@ -150,7 +159,14 @@ function connectControls() {
         else if (route === "logout") {
           if (JSON.stringify(snapshot(data)) !== JSON.stringify(data.base))
             return alert("Sync pending changes first.");
-          await api("logout");
+          if (busy) return alert("Sync in progress. Try again in a moment.");
+          busy = true;
+          try {
+            await api("logout");
+          } catch (e) {
+            busy = false;
+            throw e;
+          }
           localStorage.removeItem(key);
           location.reload();
         } else if (
@@ -595,7 +611,7 @@ function render() {
           "Note",
           "Caregiver",
         ],
-        ...rows.map((r) => [
+        ...data.rows.map((r) => [
           r.kind,
           new Date(r.start).toISOString(),
           r.end ? new Date(r.end).toISOString() : "",
@@ -818,3 +834,9 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
 if (data.role) sync();
 setInterval(sync, 5000);
 window.ononline = sync;
+document.onvisibilitychange = () => {
+  if (!document.hidden) {
+    if (page === "Today" && !dialog.open) render();
+    sync();
+  }
+};

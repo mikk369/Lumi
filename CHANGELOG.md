@@ -43,3 +43,9 @@
 - Repeat the last bottle amount and milk type with one tap.
 - Undo a shortcut entry while preserving any subsequent edits.
 - Keep newer local changes when an earlier upload completes.
+
+## Milestone 8 — Offline handoff verification
+
+- Test offline logging, reconnect, timer handoff and revoked access through the live local API.
+- Skip unchanged history downloads and refresh when returning to the foreground.
+- Export the latest records even when Profile stays open across sync cycles.
