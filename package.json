@@ -7,7 +7,9 @@
   },
   "scripts": {
     "test": "node --test",
-    "start": "node server.mjs",
+    "dev": "node --env-file-if-exists=.env server.mjs",
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "pm2": "pm2 start node --name lumi --interpreter none -- --env-file-if-exists=.env server.mjs",
     "check:browser": "node browser-check.mjs"
   },
   "optionalDependencies": {
