@@ -679,11 +679,11 @@ function render() {
       '"></label><button class="primary" id="update">Save profile</button><h2>Family</h2>' +
       familyControls() +
       review() +
-      '<h2>Keep exports private</h2><button id="export">Download CSV</button>';
-    main.innerHTML +=
+      '<h2>Keep exports private</h2><button id="export">Download CSV</button>' +
       '<h2>Feeding reminder</h2><p>Shows on Today while Lumi is open. Enter minutes after the last feed started, or 0 to turn off.</p><input aria-label="Reminder minutes" type="number" id="minutes" min="0" max="1440" value="' +
       (data.minutes || 0) +
-      '"><button id="setTime">Save reminder</button>';
+      '"><button id="setTime">Save reminder</button>' +
+      '<h2>Backup and recovery</h2><p>Keep this file private. It contains all care records. Restore into an empty local log before connecting to a household.</p><button id="backup">Download backup</button><label>Restore JSON backup<input type="file" accept=".json" id="restore"></label>';
     $("#setTime").onclick = async () => {
       const minutes = Number($("#minutes").value);
       if (Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440) {
@@ -691,8 +691,6 @@ function render() {
         status(minutes ? "Reminder saved" : "Reminder off");
       } else alert("Choose 0 to 1440 whole minutes.");
     };
-    main.innerHTML +=
-      '<h2>Backup and recovery</h2><p>Keep this file private. It contains all care records. Restore into an empty local log before connecting to a household.</p><button id="backup">Download backup</button><label>Restore JSON backup<input type="file" accept=".json" id="restore"></label>';
     $("#backup").onclick = () => {
       const link = document.createElement("a");
       link.href = URL.createObjectURL(

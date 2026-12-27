@@ -83,3 +83,8 @@
 
 - Combine day, activity, notes and caregiver filters. Load long histories in groups of fifty.
 - Switch between weight, height and head circumference charts with labeled ranges and dates.
+
+## Milestone 15 — Reminder form reliability
+
+- Finish rendering Profile before attaching controls so the backup section cannot disconnect the reminder button.
+- Test saving reminder minutes after the interface replaces its controls.

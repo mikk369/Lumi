@@ -17,6 +17,15 @@ test("log bottle, edit, stop sleep and review growth using simulated controls", 
     getItem: () => storage,
     setItem: (_, v) => (storage = v),
   };
+  // Replacing markup detaches listeners, including the reminder save action.
+  let html = "";
+  Object.defineProperty(node("main"), "innerHTML", {
+    get: () => html,
+    set: (value) => {
+      html = value;
+      delete nodes["#setTime"];
+    },
+  });
   node("dialog").showModal = node("dialog").close = () => {};
   t.mock.method(globalThis, "setInterval", () => {});
   const original = globalThis.FormData;
@@ -79,6 +88,9 @@ test("log bottle, edit, stop sleep and review growth using simulated controls", 
   assert.equal((node("main").innerHTML.match(/<tr>/g) || []).length, 31);
   await tap({ page: "Profile" });
   assert.match(node("main").innerHTML, /Download backup/);
+  node("#minutes").value = "120";
+  await node("#setTime").onclick();
+  assert.equal(JSON.parse(storage).minutes, 120);
   node("#baby").value = "Lia";
   node("#born").value = local(Date.now()).slice(0, 10);
   node("#caregiver").value = "Dad";
