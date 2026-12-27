@@ -66,3 +66,9 @@
 - Schedule optional push reminders from the latest synchronized feed per device session.
 - Suppress duplicate deliveries, retry temporary failures and remove expired subscriptions.
 - Keep the service usable without push credentials or the optional delivery library.
+
+## Milestone 12 — Home Screen reminder controls
+
+- Let each connected device opt in to background reminders or disable them separately.
+- Request permission on a tap and clean up newly created subscriptions on registration failure.
+- Display a generic notification and reopen Lumi from the notification.

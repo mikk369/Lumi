@@ -1,3 +1,4 @@
+import { showNotificationControls } from "./notifications.mjs";
 import { openStore } from "./storage.mjs";
 import {
   resolveEdit,
@@ -666,6 +667,12 @@ function render() {
         alert("Could not read this backup. No changes were made.");
       }
     };
+    if (data.role) {
+      const panel = document.createElement("div");
+      panel.className = "background";
+      $("#setTime").after(panel);
+      showNotificationControls(panel, api, data.minutes);
+    }
     connectControls();
     $("#update").onclick = async () => {
       if (

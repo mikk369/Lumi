@@ -1,4 +1,4 @@
-const key = "lumi-shell-10";
+const key = "lumi-shell-12";
 self.oninstall = (e) =>
   e.waitUntil(
     caches
@@ -11,6 +11,7 @@ self.oninstall = (e) =>
           "model.mjs",
           "family.mjs",
           "storage.mjs",
+          "notifications.mjs",
           "style.css",
           "moon.png",
           "manifest.webmanifest",
@@ -38,3 +39,26 @@ self.onactivate = (e) =>
         ),
       ),
   );
+
+self.onpush = (event) => {
+  event.waitUntil(
+    self.registration.showNotification("Lumi", {
+      body: "Your reminder is ready. Open Lumi to check the latest log.",
+      icon: "./moon.png",
+      tag: "lumi-care",
+    }),
+  );
+};
+self.onnotificationclick = (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window" });
+      const existing = windows.find((client) =>
+        client.url.startsWith(self.registration.scope),
+      );
+      if (existing) return existing.focus();
+      return self.clients.openWindow(self.registration.scope);
+    })(),
+  );
+};
