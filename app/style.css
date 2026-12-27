@@ -340,3 +340,7 @@ nav button {
     break-inside: avoid;
   }
 }
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

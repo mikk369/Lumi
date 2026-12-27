@@ -1,4 +1,4 @@
-﻿import { overlaps } from "./model.mjs";
+import { overlaps } from "./model.mjs";
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export function merge(base, mine, theirs) {
   const choose = (a, b, c) => {
@@ -64,9 +64,18 @@ export function valid(d) {
       categories.includes(r.kind) &&
       time(r.start) &&
       (!("end" in r) || (time(r.end) && r.end > r.start)) &&
+      (!("amount" in r) || Number.isFinite(r.amount)) &&
       str(r.note, 300) &&
       str(r.type ?? "", 40) &&
       str(r.by ?? "", 40) &&
       (!units[r.kind] || (Number.isFinite(r.amount) && r.amount > 0)),
   );
+}
+
+export function restore(text) {
+  const record = JSON.parse(text);
+  if (record?.version !== 1 || !valid(record.data))
+    throw Error("Invalid Lumi backup");
+  const { baby, rows } = record.data;
+  return merge({ rows: [] }, { baby, rows }, { rows: [] });
 }

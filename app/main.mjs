@@ -1,4 +1,4 @@
-import { merge, valid, extra, units } from "./family.mjs";
+import { merge, valid, extra, units, restore } from "./family.mjs";
 import { local, totals, overlaps, report } from "./model.mjs";
 const $ = (s) => document.querySelector(s);
 const main = $("main"),
@@ -57,7 +57,7 @@ const familyControls = () =>
       (data.role === "Owner"
         ? '<button id="invite">Invite caregiver</button> <button id="revoke">Revoke partners</button><input id="code" readonly aria-label="Invitation code" placeholder="Invite expires in 15 minutes">'
         : "") +
-      '<button id="logout">Sign out and clear device</button>'
+      '<button id="logout">Sign out and clear device</button><details><summary>Renew session</summary><input type="password" id="renew" placeholder="Owner key or fresh invitation"><button id="join">Reconnect</button></details>'
     : '<p>Local only. To share all entries, connect to a Lumi family server.</p><input type="password" id="code" placeholder="Owner key or invitation"><button id="join">Connect and share entries</button>';
 async function api(route, body = {}) {
   const res = await fetch("./" + route, {
@@ -93,7 +93,9 @@ async function sync() {
     try {
       merged = merge(data.base || { rows: [] }, snapshot(data), remote.data);
     } catch (e) {
+      const first = !conflict;
       conflict = remote;
+      if (first && page === "Profile") render();
       status(e.message + " · Review in Profile");
       return;
     }
@@ -108,6 +110,8 @@ async function sync() {
     localStorage.setItem(key, JSON.stringify(next));
     data = next;
     if (redraw && page !== "Profile") render();
+    if (redraw && page === "Profile" && document.activeElement !== $("#baby"))
+      $("#baby").value = data.baby || "";
     status("Synced · " + clock(next.synced));
   } catch (e) {
     status(
@@ -129,7 +133,7 @@ function connectControls() {
           if (!confirm("Share this device’s entries with the household?"))
             return;
           const { role } = await api("login", {
-            code: $("#code").value.trim(),
+            code: ($("#renew") || $("#code")).value.trim(),
           });
           save({ ...data, role });
         } else if (route === "invite")
@@ -491,7 +495,11 @@ function render() {
       esc(data.baby) +
       '"></label><button class="primary" id="update">Save name</button><h2>Family</h2>' +
       familyControls() +
-      (conflict ? '<button id="resolve">Use server copy</button>' : "") +
+      (conflict
+        ? "<h2>Conflicting edits</h2><p>Review server entries below. Download your local backup before replacing entries.</p><details><summary>Server log</summary><pre>" +
+          esc(JSON.stringify(conflict.data, null, 2)) +
+          '</pre></details><button id="resolve">Use server copy</button>'
+        : "") +
       '<h2>Keep exports private</h2><button id="export">Download CSV</button>';
     main.innerHTML +=
       '<h2>Feeding reminder</h2><p>Shows on Today while Lumi is open. Enter minutes after the last feed started, or 0 to turn off.</p><input aria-label="Reminder minutes" type="number" id="minutes" min="0" max="1440" value="' +
@@ -503,6 +511,32 @@ function render() {
         save({ ...data, minutes });
         status(minutes ? "Reminder saved" : "Reminder off");
       } else alert("Choose 0 to 1440 whole minutes.");
+    };
+    main.innerHTML +=
+      '<h2>Backup and recovery</h2><p>Keep this file private. It contains all care records. Restore into an empty local log before connecting to a household.</p><button id="backup">Download backup</button><label>Restore JSON backup<input type="file" accept=".json" id="restore"></label>';
+    $("#backup").onclick = () => {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(
+        new Blob([JSON.stringify({ version: 1, data: snapshot(data) })], {
+          type: "application/json",
+        }),
+      );
+      link.download = "lumi-" + local(Date.now()).slice(0, 10) + ".json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    };
+    $("#restore").onchange = async (e) => {
+      try {
+        const file = e.target.files[0];
+        if (!file) return;
+        const incoming = restore(await file.text());
+        if (data.role || data.rows.length)
+          return alert("Restore requires an empty, disconnected log.");
+        if (confirm("Restore " + incoming.rows.length + " entries?"))
+          save({ ...data, ...incoming });
+      } catch {
+        alert("Could not read this backup. No changes were made.");
+      }
     };
     connectControls();
     $("#update").onclick = () => {

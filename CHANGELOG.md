@@ -24,3 +24,9 @@
 - Inspect seven or thirty days of recorded care with local midnight splits.
 - Print an appointment summary with growth and health records.
 - Set an optional foreground reminder based on the last feeding time.
+
+## Milestone 5 — Backup recovery and session renewal
+
+- Download and validate a local JSON backup before restoring to an empty log.
+- Review conflicting server entries and renew expired sessions from Profile.
+- Refresh the offline application cache and retire earlier shell versions.

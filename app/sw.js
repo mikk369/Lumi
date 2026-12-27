@@ -1,4 +1,4 @@
-const key = "lumi-shell-2";
+const key = "lumi-shell-5";
 self.oninstall = (e) =>
   e.waitUntil(
     caches
@@ -24,3 +24,16 @@ self.onfetch = (e) => {
       ),
     );
 };
+
+self.onactivate = (e) =>
+  e.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith("lumi-shell-") && k !== key)
+            .map((k) => caches.delete(k)),
+        ),
+      ),
+  );

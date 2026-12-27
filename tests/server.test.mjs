@@ -57,3 +57,15 @@ test("two sessions, replay protection, stale writes and revocation", async (t) =
   await call("revoke", {}, owner);
   assert.equal((await call("read", {}, partner)).status, 401);
 });
+
+import { restore } from "../app/family.mjs";
+test("recovery restores records without sessions and rejects damaged backups", () => {
+  const file = (data) => JSON.stringify({ version: 1, data });
+  assert.deepEqual(restore(file({ ...one, role: "Owner" })).rows, one.rows);
+  assert.equal(restore(file({ ...one, role: "Owner" })).role, undefined);
+  assert.throws(() => restore(file({ rows: [row, row] })));
+  assert.throws(() => restore(file({ rows: [{ ...row, type: 42 }] })));
+  assert.throws(() =>
+    restore(file({ rows: [row, { ...row, id: crypto.randomUUID() }] })),
+  );
+});
