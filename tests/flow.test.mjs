@@ -1,4 +1,4 @@
-import test from "node:test";
+﻿import test from "node:test";
 import assert from "node:assert/strict";
 import { local } from "../app/model.mjs";
 test("log bottle, edit, stop sleep and review growth using simulated controls", async (t) => {
@@ -79,4 +79,12 @@ test("log bottle, edit, stop sleep and review growth using simulated controls", 
   assert.equal((node("main").innerHTML.match(/<tr>/g) || []).length, 31);
   await tap({ page: "Profile" });
   assert.match(node("main").innerHTML, /Download backup/);
+  node("#baby").value = "Lia";
+  node("#born").value = local(Date.now()).slice(0, 10);
+  node("#caregiver").value = "Dad";
+  await node("#update").onclick();
+  await tap({ page: "Today" });
+  assert.match(node("main").innerHTML, /Born today/);
+  await tap({ quick: "Both" });
+  assert.equal(JSON.parse(storage).rows[0].by, "Dad");
 });

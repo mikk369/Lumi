@@ -72,3 +72,9 @@
 - Let each connected device opt in to background reminders or disable them separately.
 - Request permission on a tap and clean up newly created subscriptions on registration failure.
 - Display a generic notification and reopen Lumi from the notification.
+
+## Milestone 13 — Baby and caregiver profiles
+
+- Share an optional birth date and calculate age from local calendar dates.
+- Label new entries with the caregiver’s preferred name and preserve authorship on edits.
+- Include birth date in recovery files and handle profile conflicts independently.

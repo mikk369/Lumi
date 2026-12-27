@@ -1,3 +1,4 @@
+import { age, calendarDate } from "./family.mjs";
 import { showNotificationControls } from "./notifications.mjs";
 import { openStore } from "./storage.mjs";
 import {
@@ -104,7 +105,7 @@ async function api(route, body = {}) {
     );
   return res.json();
 }
-const snapshot = (d) => ({ baby: d.baby, rows: d.rows });
+const snapshot = (d) => ({ born: d.born, baby: d.baby, rows: d.rows });
 let busy = false,
   conflict = null;
 function status(message) {
@@ -159,6 +160,8 @@ async function sync() {
     if (redraw && page !== "Profile") render();
     if (redraw && page === "Profile" && document.activeElement !== $("#baby"))
       $("#baby").value = data.baby || "";
+    if (redraw && page === "Profile" && document.activeElement !== $("#born"))
+      $("#born").value = data.born || "";
     status("Synced · " + clock(next.synced));
   } catch (e) {
     status(
@@ -240,6 +243,8 @@ function review() {
   if (!conflict) return "";
   const { issue } = conflict;
   function show(value) {
+    if (issue.ids[0] === "born")
+      return "Date of birth · " + esc(value || "Empty");
     if (issue.ids[0] === "baby") return "Name · " + (esc(value) || "Empty");
     if (!value || (Array.isArray(value) && !value.length))
       return "Deleted or absent";
@@ -474,6 +479,9 @@ function render() {
         month: "long",
         day: "numeric",
       }) +
+      (age(data.born, local(now).slice(0, 10))
+        ? " · " + age(data.born, local(now).slice(0, 10))
+        : "") +
       "</small><h1>" +
       esc(data.baby ? data.baby + "’s day" : "Today") +
       "</h1>" +
@@ -626,7 +634,13 @@ function render() {
       title +
       '<label>Baby’s name<input id="baby" maxlength="40" value="' +
       esc(data.baby) +
-      '"></label><button class="primary" id="update">Save name</button><h2>Family</h2>' +
+      '"></label><label>Birth date (optional)<input type="date" id="born" max="' +
+      local(now).slice(0, 10) +
+      '" value="' +
+      esc(data.born) +
+      '"></label><label>Your name on this device<input id="caregiver" maxlength="40" value="' +
+      esc(data.caregiver) +
+      '"></label><button class="primary" id="update">Save profile</button><h2>Family</h2>' +
       familyControls() +
       review() +
       '<h2>Keep exports private</h2><button id="export">Download CSV</button>';
@@ -675,8 +689,20 @@ function render() {
     }
     connectControls();
     $("#update").onclick = async () => {
+      const born = $("#born").value || undefined;
       if (
-        (await save({ ...data, baby: $("#baby").value.trim() })) &&
+        born &&
+        (!calendarDate(born) || born > local(Date.now()).slice(0, 10))
+      )
+        return alert("Choose a birth date up to today.");
+      const caregiver = $("#caregiver").value.trim();
+      if (
+        (await save({
+          ...data,
+          baby: $("#baby").value.trim(),
+          born,
+          caregiver,
+        })) &&
         $("#update")
       )
         $("#update").textContent = "Saved";
@@ -795,7 +821,7 @@ function edit(kind, old) {
       start: f.start === local(start) ? start : Date.parse(f.start),
       note: f.note.trim(),
       type: f.type,
-      by: old?.by || data.role,
+      by: old ? old.by : data.caregiver || data.role,
     };
     if (f.end)
       r.end =
@@ -847,7 +873,7 @@ document.addEventListener("click", (e) => {
       start: Date.now(),
       type: isBottle ? last.type : d.quick,
       note: "",
-      by: data.role,
+      by: data.caregiver || data.role,
     };
     if (isBottle) undo.amount = last.amount;
     save({ ...data, rows: [undo, ...data.rows] });
@@ -873,7 +899,7 @@ document.addEventListener("click", (e) => {
       type: old.type === "Left" ? "Right" : "Left",
       start,
       note: "",
-      by: data.role,
+      by: data.caregiver || data.role,
     };
     save({
       ...data,

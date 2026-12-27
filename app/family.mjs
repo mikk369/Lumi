@@ -12,8 +12,8 @@ export class EditConflict extends Error {
 export function resolveEdit(base, mine, theirs, issue, choice) {
   const ids = new Set(issue.ids);
   const replace = (target, source) =>
-    ids.has("baby")
-      ? { ...target, baby: source.baby }
+    ids.has("baby") || ids.has("born")
+      ? { ...target, [issue.ids[0]]: source[issue.ids[0]] }
       : {
           ...target,
           rows: [
@@ -56,7 +56,11 @@ export function merge(base, mine, theirs) {
       );
     }
   }
-  return { baby: choose("baby", base.baby, mine.baby, theirs.baby), rows };
+  return {
+    born: choose("born", base.born, mine.born, theirs.born),
+    baby: choose("baby", base.baby, mine.baby, theirs.baby),
+    rows,
+  };
 }
 export const units = {
   Bottle: "ml",
@@ -90,6 +94,7 @@ export function valid(d) {
   if (
     !d ||
     !str(d.baby ?? "", 40) ||
+    (d.born !== undefined && !calendarDate(d.born)) ||
     !Array.isArray(d.rows) ||
     new Set(d.rows.map((r) => r?.id)).size !== d.rows.length
   )
@@ -114,6 +119,28 @@ export function restore(text) {
   const record = JSON.parse(text);
   if (record?.version !== 1 || !valid(record.data))
     throw Error("Invalid Lumi backup");
-  const { baby, rows } = record.data;
-  return merge({ rows: [] }, { baby, rows }, { rows: [] });
+  const { baby, born, rows } = record.data;
+  return merge({ rows: [] }, { baby, born, rows }, { rows: [] });
+}
+
+export function calendarDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    return false;
+  const date = new Date(value);
+  return Number.isFinite(+date) && date.toISOString().slice(0, 10) === value;
+}
+export function age(born, today) {
+  if (!calendarDate(born) || born > today) return "";
+  const days = (Date.parse(today) - Date.parse(born)) / 86400000;
+  if (!days) return "Born today";
+  if (days < 28) return days + (days === 1 ? " day old" : " days old");
+  const [year, month, day] = born.split("-").map(Number);
+  const [y, m, d] = today.split("-").map(Number);
+  const months =
+    (y - year) * 12 +
+    m -
+    month -
+    Number(d < Math.min(day, new Date(Date.UTC(y, m, 0)).getUTCDate()));
+  if (!months) return days + " days old";
+  return months + (months === 1 ? " month old" : " months old");
 }
