@@ -30,3 +30,9 @@
 - Download and validate a local JSON backup before restoring to an empty log.
 - Review conflicting server entries and renew expired sessions from Profile.
 - Refresh the offline application cache and retire earlier shell versions.
+
+## Milestone 6 — Deployment and persistence checks
+
+- Add private hosting, backup and iPhone acceptance instructions.
+- Exercise the HTTP server with a temporary SQLite file, restart it and verify sign-out.
+- Check every offline shell asset, module type and cross-origin rejection.

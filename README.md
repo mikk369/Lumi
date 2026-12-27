@@ -1,19 +1,35 @@
 ﻿# Lumi
 
-A single-device baby care log. Serve only the `app/` directory. No build or package installation is required.
+Lumi is a baby care log for one household. Use Today to record care, History to edit it, Growth to check measurements and Stats to print a seven or thirty day report. Profile contains sharing, reminders, CSV export and backup recovery.
 
-## Local preview
+## Run locally
 
-Run `python -m http.server 4182 --bind 127.0.0.1 --directory app` with Python 3.13 and open http://127.0.0.1:4182/. Run `node --test` with Node 22.14 or newer. Use Prettier 3.5.1 for formatting and `node --check app/main.mjs` for syntax checks.
+Use Node.js 22.14 or newer. No package install or build step is needed. From Git Bash run the following in the project directory.
 
-## iPhone
+```bash
+node --test
+export LUMI_KEY="$(node -p "require('node:crypto').randomBytes(32).toString('hex')")"
+node server.mjs
+```
 
-Host the contents of `app/` together on HTTPS. In Safari choose Share → Add to Home Screen → Open as Web App. Launch from the icon while online before trying airplane mode. Test the installed app with sample entries first.
+Open http://127.0.0.1:4183/ using that exact hostname. Keep the same key across restarts. Store it privately in your password manager. In a separate terminal the variable will be unavailable unless you set it again. The server requires 64 lowercase hex characters. SQLite may print an experimental feature warning on Node 22.
 
-Tap a recent entry to correct or delete it. Leave the end time blank for an active nursing or sleep timer. Stop it from Today. To change nursing sides, stop the current session and start another.
+For a local-only preview without keys, run `python -m http.server 4182 --bind 127.0.0.1 --directory app` and open http://127.0.0.1:4182/. Sharing requires the Node service. Each origin has its own browser data.
 
-## Data
+## Connect iPhones
 
-Browser storage is local to this installation. There are no accounts, automatic backups or family sync yet. Clearing site data or removing the app may lose records. Profile exports a private CSV with UTC timestamps, bottle amounts in ml and weights in grams. CSV import is not implemented. Avoid editing in multiple tabs.
+1. Deploy one instance of the server following [Deployment](DEPLOYMENT.md). Use one installation per household.
+2. On each iPhone, open the HTTPS address in Safari. Choose Share → Add to Home Screen → Open as Web App. Open Lumi from its icon while online.
+3. On the first phone enter the owner key under Profile. Connecting shares local records with the household. Select Invite caregiver and send the code privately.
+4. On the second phone enter the single-use invitation within 15 minutes. Keep both apps open and allow five seconds for each sync cycle. Wait for Synced before handing over a timer.
+5. Under Profile use Renew session after 30 days. Partners need a fresh invitation. Revoking partner sessions stops server access but cannot erase offline copies.
 
-Before release, verify installation, offline reload, timer recovery after locking, input sizing and CSV download on a physical iPhone. Increment the cache version in `app/sw.js` when changing shell files.
+## Daily use
+
+Leave End blank for a live sleep or nursing timer. Switch side ends one nursing segment and starts another. More activities includes solids, pumping and health notes. Medication entries are a journal only. Reminders are visible while Today is open and do not deliver background notifications.
+
+Changes remain in browser storage when offline. Use one tab per device. On conflicting edits download a backup, inspect the server log under Profile, then correct local entries or accept the server copy. The latter discards all unsynced local entries. Download private JSON backups regularly. Restore into an empty disconnected log. CSV is for analysis and timestamps are UTC.
+
+## Development
+
+The app uses browser modules, CSS and Node's built-in HTTP and SQLite APIs. See [the plan](PLAN.md) for the original design and [the changelog](CHANGELOG.md) for implemented milestones. There is no hosted deployment included. Real iPhone testing is still required.
