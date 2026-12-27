@@ -1,0 +1,10 @@
+﻿node_modules/
+.env*
+*.csv
+*.zip
+chrome-test/
+edge-test/
+chrome.log
+dom.txt
+fmt.tgz
+/package/

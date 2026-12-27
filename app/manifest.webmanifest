@@ -1,0 +1,9 @@
+﻿{
+  "name": "Lumi",
+  "short_name": "Lumi",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#faf8f3",
+  "theme_color": "#306458",
+  "icons": [{ "src": "moon.png", "sizes": "512x512", "type": "image/png" }]
+}
