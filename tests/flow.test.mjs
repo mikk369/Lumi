@@ -54,4 +54,15 @@ test("log bottle, edit, stop sleep and review growth using simulated controls", 
   assert.equal(JSON.parse(storage).rows[0].amount, 3125);
   tap({ page: "Growth" });
   assert.match(node("main").innerHTML, /3.125 kg/);
+  tap({ page: "Today" });
+  tap({ add: "Temperature" });
+  submit({ amount: "36.7" });
+  assert.match(node("main").innerHTML, /36.7 °C/);
+  tap({ add: "Nurse" });
+  submit({ type: "Left" });
+  assert.match(node("main").innerHTML, /Switch side/);
+  tap({ switch: JSON.parse(storage).rows[0].id });
+  const [right, left] = JSON.parse(storage).rows;
+  assert.equal(right.type, "Right");
+  assert.equal(right.start, left.end);
 });

@@ -21,7 +21,7 @@ const icon = (k) =>
   '<i class="' +
   k +
   '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' +
-  glyphs[kinds.indexOf(k)] +
+  (glyphs[kinds.indexOf(k)] || "M4 12h16M12 4v16") +
   '"/></svg></i>';
 const esc = (v) =>
   String(v ?? "")
@@ -37,16 +37,14 @@ function span(ms) {
 const active = (r) => ["Sleep", "Nurse"].includes(r.kind) && !r.end;
 const details = (r) =>
   [
-    r.type,
-    r.kind === "Bottle"
-      ? r.amount + " ml"
-      : r.kind === "Weight"
-        ? r.amount / 1000 + " kg"
-        : r.end
-          ? span(r.end - r.start)
-          : active(r)
-            ? "Running"
-            : "",
+    esc(r.type),
+    units[r.kind]
+      ? (r.kind === "Weight" ? r.amount / 1000 : r.amount) + " " + units[r.kind]
+      : r.end
+        ? span(r.end - r.start)
+        : active(r)
+          ? "Running"
+          : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -206,6 +204,10 @@ function list(rows, empty) {
           "<small>" +
           esc(r.note) +
           "</small></div><time>" +
+          (page === "Today" &&
+          local(r.start).slice(0, 10) !== local(Date.now()).slice(0, 10)
+            ? local(r.start).slice(5, 10) + " "
+            : "") +
           clock(r.start) +
           " ›</time></button>",
       )
@@ -266,7 +268,26 @@ function render() {
       (feed
         ? clock(feed.start) + " · " + details(feed)
         : "Log a bottle or nursing session") +
+      (feed?.by ? " · " + esc(feed.by) : "") +
       "</section>" +
+      '<div class="last">' +
+      ["Sleep", "Diaper"]
+        .map((k) => {
+          const last = rows.find((r) => r.kind === k);
+          return (
+            "<div><small>" +
+            k +
+            "</small>" +
+            (last
+              ? active(last)
+                ? "Sleeping · " + span(now - last.start)
+                : span(now - (last.end || last.start)) + " ago"
+              : "No entry") +
+            "</div>"
+          );
+        })
+        .join("") +
+      "</div>" +
       rows
         .filter(active)
         .map(
@@ -279,7 +300,12 @@ function render() {
             (r.type || "") +
             " " +
             span(now - r.start) +
-            "</button>",
+            "</button>" +
+            (r.kind === "Nurse"
+              ? '<button class="stop" data-switch="' +
+                r.id +
+                '">Switch side</button>'
+              : ""),
         )
         .join("") +
       "<h2>Quick log</h2><article>" +
@@ -287,6 +313,18 @@ function render() {
         .map((k) => '<button data-add="' + k + '">' + icon(k) + k + "</button>")
         .join("") +
       "</article>" +
+      '<details><summary>More activities</summary><div class="more">' +
+      extra
+        .map(
+          (k) =>
+            '<button data-add="' +
+            k +
+            '">' +
+            (k === "Head" ? "Head circumference" : k) +
+            "</button>",
+        )
+        .join("") +
+      "</div></details>" +
       "<h2>Daily totals</h2><aside>" +
       [milk + " ml", span(nursing), span(sleep), diapers]
         .map(
@@ -305,7 +343,7 @@ function render() {
     main.innerHTML =
       title +
       '<select aria-label="Activity type" id="filter">' +
-      ["All", ...kinds]
+      ["All", ...kinds, ...extra]
         .map(
           (k) =>
             "<option " +
@@ -356,7 +394,10 @@ function render() {
         : "") +
       chart +
       '</section><button class="primary" data-add="Weight">Add weight</button>' +
-      grouped(weights);
+      "<h2>Measurements</h2>" +
+      grouped(
+        rows.filter((r) => ["Height", "Weight", "Head"].includes(r.kind)),
+      );
   } else {
     main.innerHTML =
       title +
@@ -373,14 +414,25 @@ function render() {
     };
     $("#export").onclick = () => {
       const csv = [
-        ["Activity", "Start UTC", "End UTC", "Type", "ml or grams", "Note"],
+        [
+          "Activity",
+          "Start UTC",
+          "End UTC",
+          "Type",
+          "Amount",
+          "Unit",
+          "Note",
+          "Caregiver",
+        ],
         ...rows.map((r) => [
           r.kind,
           new Date(r.start).toISOString(),
           r.end ? new Date(r.end).toISOString() : "",
           r.type,
           r.amount,
+          r.kind === "Weight" ? "g" : units[r.kind],
           r.note,
+          r.by,
         ]),
       ]
         .map((line) =>
@@ -406,7 +458,7 @@ function render() {
 }
 function edit(kind, old) {
   const timed = ["Sleep", "Nurse"].includes(kind),
-    bottle = kind === "Bottle";
+    bottle = kind === "Bottle" || kind === "Pump";
   const last = data.rows.find((r) => r.kind === kind);
   const start = old?.start ?? Date.now();
   form.innerHTML =
@@ -427,9 +479,12 @@ function edit(kind, old) {
           .join("") +
         "</select></label>"
       : "") +
-    (bottle || kind === "Weight"
+    (units[kind]
       ? "<label>" +
-        (bottle ? "Amount (ml)" : "Weight (kg)") +
+        ((kind === "Head" ? "Head circumference" : kind) +
+          " (" +
+          units[kind] +
+          ")") +
         '<input name="amount" required type="number" inputmode="decimal" min="' +
         (bottle ? "1" : "0.001") +
         '" step="' +
@@ -438,7 +493,7 @@ function edit(kind, old) {
         (bottle
           ? ((old || last)?.amount ?? "")
           : old
-            ? old.amount / 1000
+            ? old.amount / (kind === "Weight" ? 1000 : 1)
             : "") +
         '"></label>'
       : "") +
@@ -476,7 +531,14 @@ function edit(kind, old) {
     if (f.end)
       r.end =
         old?.end && local(old.end) === f.end ? old.end : Date.parse(f.end);
-    if (f.amount) r.amount = Math.round(Number(f.amount) * (bottle ? 1 : 1000));
+    if (f.amount)
+      r.amount =
+        kind === "Weight"
+          ? Math.round(Number(f.amount) * 1000)
+          : Number(f.amount);
+    if (["Solids", "Medicine", "Milestone"].includes(kind) && !r.note)
+      return alert("Add a note describing the entry.");
+    if (!valid({ rows: [r] })) return alert("Check the amount and time.");
     if (r.start > Date.now() || r.end > Date.now() || r.end <= r.start)
       return alert(
         "Check the times. End must follow start and neither may be in the future.",
@@ -507,6 +569,25 @@ document.addEventListener("click", (e) => {
   if (d.edit) {
     const r = data.rows.find((x) => x.id === d.edit);
     edit(r.kind, r);
+  }
+  if (d.switch) {
+    const old = data.rows.find((r) => r.id === d.switch);
+    const start = Date.now();
+    const next = {
+      id: crypto.randomUUID(),
+      kind: "Nurse",
+      type: old.type === "Left" ? "Right" : "Left",
+      start,
+      note: "",
+      by: data.role,
+    };
+    save({
+      ...data,
+      rows: [
+        next,
+        ...data.rows.map((r) => (r === old ? { ...r, end: start } : r)),
+      ],
+    });
   }
   if (d.stop)
     save({

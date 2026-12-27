@@ -12,3 +12,9 @@
 - Connect a household with an owner key and one-use invitations.
 - Merge offline entries every five seconds while open and flag conflicting edits.
 - Store shared records in SQLite and revoke partner sessions.
+
+## Milestone 3 — Daily care and measurements
+
+- Switch nursing sides and show sleep and diaper recency.
+- Record pumping, solids, temperature, medication notes and milestones.
+- Include height and head circumference in growth history and export units.
