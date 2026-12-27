@@ -4,7 +4,7 @@ Use a persistent host with Node.js 22.14 or newer and HTTPS. A static GitHub Pag
 
 ## Service
 
-Copy server.mjs and app/ into an application directory. On Linux, create a dedicated unprivileged service account named lumi and a writable private directory /var/lib/lumi. Put the following variables in /etc/lumi.env with access limited to the administrator. Replace both example values. Generate the owner key with the command in README.md. Keep it out of Git and logs.
+Copy server.mjs, push.mjs, package.json and app/ into an application directory. On Linux, create a dedicated unprivileged service account named lumi and a writable private directory /var/lib/lumi. Put the following variables in /etc/lumi.env with access limited to the administrator. Replace both example values. Generate the owner key with the command in README.md. Keep it out of Git and logs.
 
 ```ini
 LUMI_ORIGIN=https://lumi.example.com
@@ -63,3 +63,9 @@ Use dated backup files for retention. Test recovery on an isolated instance. Sto
 - Edit the same record offline on both phones. Check conflict review and JSON backup before choosing a copy.
 - Check dark mode, keyboard layout, CSV, PDF printing and recovery on the target iOS versions.
 - Repeat over several days before relying on the log. Browser storage limits and whole-log synchronization constrain history size. The server rejects request bodies above four million characters.
+
+## Optional background reminders
+
+Copy push.mjs and package.json next to server.mjs. With Node and npm on the deployment host run `npm install --include=optional` and check `npm ls web-push`. Generate the VAPID pair once with `npx --no-install web-push generate-vapid-keys`. Set VAPID_CONTACT to a monitored mailto address, VAPID_PUBLIC_KEY to the generated public key and VAPID_PRIVATE_KEY to its private counterpart in the service environment file. Keep those stable across restarts. Leaving all three unset disables the delivery service.
+
+The service checks the newest synchronized feed every 30 seconds. Delivery requires a valid session and an enabled subscription. Reminders use a generic notification with no care details in the payload. Offline feeds may arrive late or replace a previously scheduled reminder. The scheduler skips overdue reminders after five minutes. Revocation and logout remove the linked subscription from SQLite. Keep subscription URLs out of logs.

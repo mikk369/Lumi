@@ -60,3 +60,9 @@
 - Save the device log and its last sync baseline together in IndexedDB.
 - Migrate the original log after a successful transaction and guard stale tabs.
 - Check failed migration, reload and sign-out clearing in storage tests.
+
+## Milestone 11 — Background reminder scheduling
+
+- Schedule optional push reminders from the latest synchronized feed per device session.
+- Suppress duplicate deliveries, retry temporary failures and remove expired subscriptions.
+- Keep the service usable without push credentials or the optional delivery library.

@@ -1,3 +1,4 @@
+import { notificationTransport, reminders } from "./push.mjs";
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, createHash } from "node:crypto";
@@ -6,13 +7,15 @@ import { extname } from "node:path";
 import { valid, merge } from "./app/family.mjs";
 const token = () => randomBytes(32).toString("hex");
 const hash = (s) => createHash("sha256").update(s).digest("hex");
-export function familyServer(file, owner, origin) {
+export function familyServer(file, owner, origin, transport = null) {
   if (!/^[a-f0-9]{64}$/.test(owner))
     throw Error("Set LUMI_KEY to 32 random bytes in hex");
   const db = new DatabaseSync(file);
   db.exec(`CREATE TABLE IF NOT EXISTS family (id INTEGER PRIMARY KEY, rev INTEGER, body TEXT);
  INSERT OR IGNORE INTO family VALUES(1,0,'{"rows":[]}');
  CREATE TABLE IF NOT EXISTS access (key TEXT PRIMARY KEY, role TEXT, expires INTEGER);`);
+  db.exec("PRAGMA foreign_keys=ON");
+  const push = reminders(db, transport);
   const current = () => db.prepare("SELECT * FROM family WHERE id=1").get();
   const grant = (role, life) => {
     const code = token();
@@ -91,11 +94,17 @@ export function familyServer(file, owner, origin) {
               : null;
         if (!role) return send(401);
         if (role === "Partner") remove(k);
+        remove(session);
         cookie(grant(role, 2592000000), 2592000);
         return send(200, { role });
       }
       const role = roleFor(session);
       if (!["Owner", "Partner"].includes(role)) return send(401);
+      if (req.url === "/reminders") return send(200, push.settings(session));
+      if (req.url === "/subscribe") {
+        if (!push.configure(session, input)) return send(422);
+        return send(200, push.settings(session));
+      }
       if (req.url === "/logout") {
         remove(session);
         cookie("", 0);
@@ -126,7 +135,27 @@ export function familyServer(file, owner, origin) {
       return send(400);
     }
   });
-  server.on("close", () => db.close());
+  let pending;
+  server.checkReminders = () =>
+    (pending ??= push.tick().finally(() => {
+      pending = null;
+    }));
+  const timer = setInterval(
+    () =>
+      server
+        .checkReminders()
+        .catch(() => console.error("Reminder check failed")),
+    30000,
+  );
+  timer.unref();
+  server.on("close", async () => {
+    clearInterval(timer);
+    try {
+      await pending;
+    } finally {
+      db.close();
+    }
+  });
   return server;
 }
 if (
@@ -137,5 +166,6 @@ if (
     process.env.LUMI_DB || "lumi.sqlite",
     process.env.LUMI_KEY,
     process.env.LUMI_ORIGIN || "http://127.0.0.1:" + port,
+    await notificationTransport(process.env),
   ).listen(port, "127.0.0.1");
 }
