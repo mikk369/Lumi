@@ -78,3 +78,8 @@
 - Share an optional birth date and calculate age from local calendar dates.
 - Label new entries with the caregiver’s preferred name and preserve authorship on edits.
 - Include birth date in recovery files and handle profile conflicts independently.
+
+## Milestone 14 — Searchable history and growth trends
+
+- Combine day, activity, notes and caregiver filters. Load long histories in groups of fifty.
+- Switch between weight, height and head circumference charts with labeled ranges and dates.

@@ -1,3 +1,4 @@
+import { searchLog, lineChart } from "./trends.mjs";
 import { age, calendarDate } from "./family.mjs";
 import { showNotificationControls } from "./notifications.mjs";
 import { openStore } from "./storage.mjs";
@@ -281,7 +282,11 @@ function review() {
 let data = store.initial;
 let page = "Today",
   filter = "All";
-let undo = null;
+let undo = null,
+  metric = "Weight",
+  date = "",
+  query = "",
+  maxEntries = 50;
 function shortcuts(rows) {
   const last = rows.find((r) => r.kind === "Bottle");
   const recent =
@@ -584,51 +589,82 @@ function render() {
             "</option>",
         )
         .join("") +
-      "</select>" +
-      grouped(rows.filter((r) => filter === "All" || r.kind === filter));
+      '</select><div class="historyFilters"><input id="query" type="search" aria-label="Search notes and caregivers" placeholder="Search notes or caregiver" value="' +
+      esc(query) +
+      '"><input aria-label="Activity date" type="date" id="day" value="' +
+      esc(date) +
+      '"></div><article><small id="count" aria-live="polite"></small><button id="resetFilters">Clear filters</button></article><div id="results"></div><button id="moreRows">Show more</button>';
+    function refresh() {
+      const matches = searchLog(rows, { kind: filter, date, query });
+      $("#results").innerHTML = grouped(matches.slice(0, maxEntries));
+      $("#count").textContent = matches.length + " entries";
+      $("#moreRows").hidden = matches.length <= maxEntries;
+    }
+    $("#moreRows").onclick = () => {
+      maxEntries += 50;
+      refresh();
+    };
     $("#filter").onchange = (e) => {
       filter = e.target.value;
+      maxEntries = 50;
+      refresh();
+    };
+    $("#query").oninput = (e) => {
+      query = e.target.value;
+      maxEntries = 50;
+      refresh();
+    };
+    $("#day").onchange = (e) => {
+      date = e.target.value;
+      maxEntries = 50;
+      refresh();
+    };
+    $("#resetFilters").onclick = () => {
+      filter = "All";
+      query = date = "";
+      maxEntries = 50;
       render();
     };
+    refresh();
   } else if (page === "Growth") {
-    const weights = rows.filter((r) => r.kind === "Weight");
-    const [a, b] = weights;
-    let chart = "";
-    if (b) {
-      const values = weights.map((r) => r.amount),
-        low = Math.min(...values),
-        range = Math.max(...values) - low;
-      const points = weights.map((r) => [
-        10 +
-          (280 * (r.start - weights.at(-1).start)) /
-            Math.max(1, a.start - weights.at(-1).start),
-        100 - (85 * (r.amount - low)) / (range || 1),
-      ]);
-      chart =
-        '<svg viewBox="0 0 300 115"><polyline points="' +
-        points.join(" ") +
-        '"/>' +
-        points
-          .map(([x, y]) => '<circle cx="' + x + '" cy="' + y + '" r="3"/>')
-          .join("") +
-        "</svg>";
-    }
+    const label =
+      metric === "Head" ? "head circumference" : metric.toLowerCase();
+    const readings = rows.filter((r) => r.kind === metric);
+    const [a, b] = readings;
     main.innerHTML =
       title +
-      "<section>Latest weight<strong>" +
+      '<article class="controls metrics">' +
+      ["Weight", "Height", "Head"]
+        .map(
+          (k) =>
+            '<button data-metric="' +
+            k +
+            '" aria-pressed="' +
+            (k === metric) +
+            '">' +
+            (k === "Head" ? "Head size" : k) +
+            "</button>",
+        )
+        .join("") +
+      "</article>" +
+      "<section>Latest " +
+      label +
+      "<strong>" +
       (a ? details(a) : "—") +
       "</strong>" +
       (b
         ? (a.amount > b.amount ? "+" : "") +
-          (a.amount - b.amount) +
-          " g since previous entry"
-        : "") +
-      chart +
-      '</section><button class="primary" data-add="Weight">Add weight</button>' +
-      "<h2>Measurements</h2>" +
-      grouped(
-        rows.filter((r) => ["Height", "Weight", "Head"].includes(r.kind)),
-      );
+          Number((a.amount - b.amount).toFixed(3)) +
+          (metric === "Weight" ? " g" : " cm") +
+          " since previous entry"
+        : "Add two measurements to see the trend") +
+      lineChart(readings, metric) +
+      '</section><button class="primary" data-add="' +
+      metric +
+      '">Add ' +
+      label +
+      "</button><h2>Measurements</h2>" +
+      grouped(readings);
   } else {
     main.innerHTML =
       title +
@@ -855,6 +891,10 @@ document.addEventListener("click", (e) => {
   const button = e.target.closest("button");
   if (!button) return;
   const d = button.dataset;
+  if (d.metric) {
+    metric = d.metric;
+    render();
+  }
   if (d.days) {
     period = Number(d.days);
     render();

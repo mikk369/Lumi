@@ -390,3 +390,41 @@ pre {
 button:disabled {
   opacity: 0.6;
 }
+.historyFilters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(128px, 42%);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.metrics {
+  margin: 0 0 14px;
+  gap: 6px;
+}
+.metrics button {
+  flex: 1;
+  background: var(--card);
+  padding-inline: 4px;
+}
+.metrics button[aria-pressed="true"] {
+  background: var(--accent);
+}
+.trend {
+  margin-top: 20px;
+}
+.trend small {
+  letter-spacing: normal;
+  font-size: 13px;
+}
+.trend svg {
+  display: block;
+}
+.trend circle {
+  fill: #ffdf99;
+  stroke: var(--accent);
+}
+.trend footer {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-top: 8px;
+}
