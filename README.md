@@ -33,3 +33,15 @@ Changes and their last shared baseline stay together in IndexedDB when offline. 
 ## Development
 
 The app uses browser modules, CSS and Node's built-in HTTP and SQLite APIs. See [the plan](PLAN.md) for the original design and [the changelog](CHANGELOG.md) for implemented milestones. There is no hosted deployment included. Real iPhone testing is still required.
+
+## Mobile browser checks
+
+On a development machine with internet access, run the following from the repository root. This is separate from the production server.
+
+```bash
+npm install --no-save --package-lock=false playwright
+npx --no-install playwright install chromium webkit
+npm run check:browser
+```
+
+This runs a local test service using memory-only storage. Browser sessions are isolated and use synthetic entries. Check the screenshots under browser-results/ at 320 and 390 CSS pixels. The script tests logging, reminder persistence, search, reports, layout width and Chromium offline reload. Run the iPhone checks in DEPLOYMENT.md separately.

@@ -11,3 +11,4 @@ fmt.tgz
 *.sqlite*
 *.bundle
 patch.py
+browser-results/

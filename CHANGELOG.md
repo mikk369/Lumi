@@ -88,3 +88,9 @@
 
 - Finish rendering Profile before attaching controls so the backup section cannot disconnect the reminder button.
 - Test saving reminder minutes after the interface replaces its controls.
+
+## Milestone 16 — Mobile browser acceptance checks
+
+- Add an optional WebKit and Chromium test runner for narrow mobile screens.
+- Exercise logging, search, reminder persistence, growth and reports with synthetic data.
+- Include a Chromium offline reload check and retain screenshots outside version control.
