@@ -94,3 +94,9 @@
 - Add an optional WebKit and Chromium test runner for narrow mobile screens.
 - Exercise logging, search, reminder persistence, growth and reports with synthetic data.
 - Include a Chromium offline reload check and retain screenshots outside version control.
+
+## Milestone 17 — Verified master publishing
+
+- Add a one-command Git bundle publisher for an existing master checkout.
+- Verify the working files and fast-forward history before a non-forced push.
+- Preserve the working tree when advancing the branch after a successful push.
