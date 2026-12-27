@@ -1,3 +1,4 @@
+import { openStore } from "./storage.mjs";
 import {
   resolveEdit,
   EditConflict,
@@ -56,7 +57,25 @@ const details = (r) =>
   ]
     .filter(Boolean)
     .join(" · ");
-const key = "lumi-v1";
+const store = await openStore().catch((error) => {
+  main.textContent =
+    "Lumi could not open this device’s log. Close other tabs and reload. Do not clear site data. " +
+    error.message;
+  throw error;
+});
+let writing = false,
+  signingOut = false;
+async function persist(next) {
+  if (writing) throw Error("Save in progress. Try again.");
+  writing = true;
+  try {
+    const result = store.write(next);
+    if (result) await result;
+    data = next;
+  } finally {
+    writing = false;
+  }
+}
 const familyControls = () =>
   data.role
     ? "<p>Connected as " +
@@ -91,7 +110,7 @@ function status(message) {
   $("#status").textContent = message;
 }
 async function sync() {
-  if (!data.role || busy || dialog.open || document.hidden) return;
+  if (!data.role || writing || busy || dialog.open || document.hidden) return;
   busy = true;
   const before = data;
   try {
@@ -124,20 +143,18 @@ async function sync() {
     const rev = changed
       ? (await api("save", { rev: remote.rev, data: merged })).rev
       : remote.rev;
-    if (data !== before || dialog.open) {
+    if (data !== before || writing || dialog.open) {
       // A local edit may have landed while the upload was in flight.
       // Advance the comparison baseline without discarding that edit.
-      if (changed && data.role === before.role) {
+      if (changed && !writing && data.role === before.role) {
         const next = { ...data, base: snapshot(before), rev };
-        localStorage.setItem(key, JSON.stringify(next));
-        data = next;
+        await persist(next);
       }
       return;
     }
     const redraw = JSON.stringify(snapshot(data)) !== JSON.stringify(merged);
     const next = { ...data, ...merged, base: merged, rev, synced: Date.now() };
-    localStorage.setItem(key, JSON.stringify(next));
-    data = next;
+    await persist(next);
     if (redraw && page !== "Profile") render();
     if (redraw && page === "Profile" && document.activeElement !== $("#baby"))
       $("#baby").value = data.baby || "";
@@ -170,15 +187,18 @@ function connectControls() {
         else if (route === "logout") {
           if (JSON.stringify(snapshot(data)) !== JSON.stringify(data.base))
             return alert("Sync pending changes first.");
-          if (busy) return alert("Sync in progress. Try again in a moment.");
+          if (busy || writing)
+            return alert("Sync in progress. Try again in a moment.");
+          signingOut = true;
           busy = true;
           try {
             await api("logout");
+            await persist({ rows: [] });
           } catch (e) {
             busy = false;
+            signingOut = false;
             throw e;
           }
-          localStorage.removeItem(key);
           location.reload();
         } else if (
           confirm("Disconnect all partner sessions and invitations?")
@@ -252,7 +272,7 @@ function review() {
   );
 }
 
-let data = JSON.parse(localStorage.getItem(key) || '{"rows":[]}');
+let data = store.initial;
 let page = "Today",
   filter = "All";
 let undo = null;
@@ -369,22 +389,21 @@ function stats(rows, now) {
     );
   $("#print").onclick = () => window.print();
 }
-function save(next) {
+async function save(next) {
+  if (signingOut) return false;
   try {
-    localStorage.setItem(key, JSON.stringify(next));
-  } catch {
-    alert(
-      "Storage unavailable. Entry was not saved. Export your history before clearing space.",
-    );
+    await persist(next);
+  } catch (error) {
+    alert("Entry was not saved. " + error.message);
     return;
   }
-  data = next;
   dialog.close();
   render();
   if (data.role) {
     status("Changes pending");
     sync();
   }
+  return true;
 }
 function list(rows, empty) {
   return (
@@ -614,10 +633,10 @@ function render() {
       '<h2>Feeding reminder</h2><p>Shows on Today while Lumi is open. Enter minutes after the last feed started, or 0 to turn off.</p><input aria-label="Reminder minutes" type="number" id="minutes" min="0" max="1440" value="' +
       (data.minutes || 0) +
       '"><button id="setTime">Save reminder</button>';
-    $("#setTime").onclick = () => {
+    $("#setTime").onclick = async () => {
       const minutes = Number($("#minutes").value);
       if (Number.isInteger(minutes) && minutes >= 0 && minutes <= 1440) {
-        save({ ...data, minutes });
+        if (!(await save({ ...data, minutes }))) return;
         status(minutes ? "Reminder saved" : "Reminder off");
       } else alert("Choose 0 to 1440 whole minutes.");
     };
@@ -648,9 +667,12 @@ function render() {
       }
     };
     connectControls();
-    $("#update").onclick = () => {
-      save({ ...data, baby: $("#baby").value.trim() });
-      $("#update").textContent = "Saved";
+    $("#update").onclick = async () => {
+      if (
+        (await save({ ...data, baby: $("#baby").value.trim() })) &&
+        $("#update")
+      )
+        $("#update").textContent = "Saved";
     };
     $("#export").onclick = () => {
       const csv = [
@@ -863,15 +885,16 @@ document.addEventListener("click", (e) => {
     });
 });
 $("#theme").onclick = () => save({ ...data, dark: !data.dark });
-window.onstorage = (e) => {
-  if (
-    e.key === key &&
-    (!e.newValue ||
-      JSON.stringify(snapshot(JSON.parse(e.newValue))) !==
-        JSON.stringify(snapshot(data)))
-  )
-    location.reload();
-};
+if (!globalThis.indexedDB)
+  window.onstorage = (e) => {
+    if (
+      e.key === "lumi-v1" &&
+      (!e.newValue ||
+        JSON.stringify(snapshot(JSON.parse(e.newValue))) !==
+          JSON.stringify(snapshot(data)))
+    )
+      location.reload();
+  };
 setInterval(() => {
   if (
     page === "Today" &&

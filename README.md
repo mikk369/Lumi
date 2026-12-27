@@ -28,7 +28,7 @@ For a local-only preview without keys, run `python -m http.server 4182 --bind 12
 
 Leave End blank for a live sleep or nursing timer. Switch side ends one nursing segment and starts another. More activities includes solids, pumping and health notes. Medication entries are a journal only. Reminders are visible while Today is open and do not deliver background notifications.
 
-Changes remain in browser storage when offline. Use one tab per device. On conflicting edits compare both versions under Profile and choose one for the displayed records. Unrelated changes still sync. Review any remaining conflicts in turn. Download private JSON backups regularly. Restore into an empty disconnected log. CSV is for analysis and timestamps are UTC.
+Changes and their last shared baseline stay together in IndexedDB when offline. Lumi migrates the original browser log after the first successful transaction. Close old tabs before upgrading. An offline change is retried when the app connects again. Use one tab per device. On conflicting edits compare both versions under Profile and choose one for the displayed records. Unrelated changes still sync. Review any remaining conflicts in turn. Download private JSON backups regularly. Restore into an empty disconnected log. CSV is for analysis and timestamps are UTC.
 
 ## Development
 

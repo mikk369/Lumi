@@ -54,3 +54,9 @@
 
 - Compare both versions of a changed entry, name or overlapping timer in Profile.
 - Resolve just the displayed conflict and keep independent changes from both devices.
+
+## Milestone 10 — Durable offline storage
+
+- Save the device log and its last sync baseline together in IndexedDB.
+- Migrate the original log after a successful transaction and guard stale tabs.
+- Check failed migration, reload and sign-out clearing in storage tests.
